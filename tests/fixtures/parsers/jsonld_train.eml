@@ -1,0 +1,26 @@
+Subject: Your tickets for Lyon Part-Dieu to Paris Gare de Lyon
+From: auto-confirm@info.thetrainline.com
+To: oliver@trips.example.com
+Content-Type: text/html
+
+<html><head>
+<script type="application/ld+json">
+[{
+  "@context": "https://schema.org",
+  "@type": "TrainReservation",
+  "reservationNumber": "QX7RTW",
+  "reservationId": "QX7RTW , 06/14/2026 09:15",
+  "reservationStatus": "https://schema.org/ReservationConfirmed",
+  "reservationFor": {
+    "@type": "TrainTrip",
+    "departureStation": {"@type": "TrainStation", "name": "Lyon Part-Dieu"},
+    "departureTime": "2026-06-14T07:15:00+00:00",
+    "arrivalStation": {"@type": "TrainStation", "name": "Paris Gare de Lyon"},
+    "arrivalTime": "2026-06-14T09:27:00+00:00",
+    "underName": {"@type": "Person", "name": "Alex Example"},
+    "trainName": "",
+    "trainNumber": ""
+  }
+}]
+</script>
+</head><body>Trainline marketing HTML.</body></html>

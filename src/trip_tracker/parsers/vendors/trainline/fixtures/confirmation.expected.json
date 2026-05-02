@@ -1,0 +1,13 @@
+{
+  "source": "rules:trainline",
+  "confidence": 0.85,
+  "segments": [
+    {
+      "type": "train",
+      "confirmation_number": "QX7RTW",
+      "provider": "Trainline",
+      "start_location": {"name": "Lyon Part-Dieu"},
+      "details": {"operator": "SNCF Voyageurs TGV INOUI", "train_number": "6607"}
+    }
+  ]
+}
