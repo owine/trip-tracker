@@ -11,11 +11,21 @@ Content-Type: text/html
   "reservationNumber": "QX7RTW",
   "reservationId": "QX7RTW , 06/14/2026 09:15",
   "reservationStatus": "https://schema.org/ReservationConfirmed",
+  "bookingTime": "2026-04-20T08:00:00+00:00",
   "reservationFor": {
     "@type": "TrainTrip",
-    "departureStation": {"@type": "TrainStation", "name": "Lyon Part-Dieu"},
+    "provider": {"@type": "Organization", "name": "SNCF Voyageurs"},
+    "departureStation": {
+      "@type": "TrainStation",
+      "name": "Lyon Part-Dieu",
+      "geo": {"@type": "GeoCoordinates", "latitude": 45.7606, "longitude": 4.8594}
+    },
     "departureTime": "2026-06-14T07:15:00+00:00",
-    "arrivalStation": {"@type": "TrainStation", "name": "Paris Gare de Lyon"},
+    "arrivalStation": {
+      "@type": "TrainStation",
+      "name": "Paris Gare de Lyon",
+      "geo": {"@type": "GeoCoordinates", "latitude": "48.8443", "longitude": "2.3735"}
+    },
     "arrivalTime": "2026-06-14T09:27:00+00:00",
     "underName": {"@type": "Person", "name": "Alex Example"},
     "trainName": "",
