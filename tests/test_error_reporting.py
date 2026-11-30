@@ -114,16 +114,22 @@ def test_init_configures_errors_only(monkeypatch: pytest.MonkeyPatch) -> None:
         assert opts["release"] == "0123456789abcdef"
         assert opts["environment"] == "staging"
         assert opts["traces_sample_rate"] == 0
-        assert opts["send_default_pii"] is None
-        assert opts["data_collection"]["provided_by_user"] is False
-        assert opts["data_collection"]["user_info"] is False
-        assert opts["event_scrubber"] is not None
-        assert opts["include_local_variables"] is False
+        dc = opts["data_collection"]
+        assert dc["user_info"] is False
+        assert dc["cookies"]["mode"] == "off"
+        assert dc["http_bodies"] == []
+        assert dc["url_query_params"]["mode"] == "off"
+        assert dc["gen_ai"] == {"inputs": False, "outputs": False}
+        assert dc["database_query_data"] is False
+        assert dc["queues"] is False
+        assert dc["stack_frame_variables"] is False
+        assert "signature" in dc["http_headers"]["request"]["terms"]
         assert opts["max_request_body_size"] == "never"
+        # sdk 3 removed `enable_logs`; Sentry Logs stay off only because the
+        # logging integration is built with level=None.
+        assert client.integrations["logging"]._logs_handler is None
         assert opts["auto_session_tracking"] is False  # GlitchTip has no sessions
-        assert opts["profiles_sample_rate"] is None
         assert opts["profile_session_sample_rate"] is None
-        assert opts["enable_logs"] is False
         assert "anthropic" not in client.integrations
         assert sentry_sdk.get_global_scope()._tags["component"] == "worker"
     finally:
@@ -308,6 +314,14 @@ def test_structlog_warning_is_breadcrumb_not_event(sentry_events: list[dict[str,
     crumbs = sentry_events[0]["breadcrumbs"]["values"]
     assert any(c["message"] == "slow_thing" for c in crumbs)
     assert _SENDER not in json.dumps(crumbs)
+
+
+def test_stdlib_error_log_becomes_event(sentry_events: list[dict[str, Any]]) -> None:
+    """sentry-sdk 3 dropped LoggingIntegration from the defaults; uvicorn, saq
+    and sqlalchemy errors only reach GlitchTip because init_sentry adds it."""
+    logging.getLogger("uvicorn.error").error("Exception in ASGI application")
+    assert len(sentry_events) == 1
+    assert sentry_events[0]["logentry"]["message"] == "Exception in ASGI application"
 
 
 def test_structlog_output_unchanged_without_dsn(

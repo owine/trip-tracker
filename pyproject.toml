@@ -28,7 +28,7 @@ dependencies = [
     "meilisearch-python-sdk==8.1.6",
     "pdfplumber==0.11.11",
     "joserfc==1.8.0",
-    "sentry-sdk==2.77.0",
+    "sentry-sdk==3.0.0",
 ]
 
 [dependency-groups]
