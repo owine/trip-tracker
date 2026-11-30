@@ -5,7 +5,8 @@
 so the process behaves exactly as it does without this module.
 
 Privacy: forwarded emails are the payload of this app, so nothing from one may
-leave in an event. Request bodies and frame locals are switched off at init;
+leave in an event. `_DATA_COLLECTION` switches off every category the SDK
+would otherwise collect (request bodies, frame locals, SQL parameters, ...);
 `scrub_event` / `scrub_breadcrumb` catch what the integrations still attach.
 Parse-failure events carry the RawEmail id and a hash of the Message-ID,
 which is enough to find the row and replay it.
@@ -22,14 +23,46 @@ from typing import TYPE_CHECKING, Any
 
 import sentry_sdk
 from sentry_sdk.integrations.anthropic import AnthropicIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration
 
 from trip_tracker import build_info
 from trip_tracker.config import WorkerSettings
 
 if TYPE_CHECKING:
-    from sentry_sdk.types import Breadcrumb, BreadcrumbHint, Event, Hint
+    from sentry_sdk.types import (
+        Breadcrumb,
+        BreadcrumbHint,
+        DataCollectionUserOptions,
+        Event,
+        Hint,
+    )
 
 _FILTERED = "[Filtered]"
+
+# sentry-sdk 3 collects most categories when `data_collection` is left unset
+# (frame locals unscrubbed, SQL parameters, request bodies, user IP), so every
+# category is spelled out. Header terms extend the SDK's built-in sensitive
+# denylist: Authelia's Remote-* identity headers and the webhook HMAC headers.
+_DATA_COLLECTION: DataCollectionUserOptions = {
+    "user_info": False,
+    "cookies": {"mode": "off"},
+    "http_headers": {
+        "request": {
+            "mode": "denylist",
+            "terms": ["forwarded", "-ip", "remote-", "via", "-user", "signature", "nonce"],
+        },
+    },
+    "http_bodies": [],
+    # Outgoing httpx breadcrumbs carry full URLs; Open-Meteo's query is a
+    # trip's coordinates, and the ForwardEmail ingest token is a query param.
+    "url_query_params": {"mode": "off"},
+    "graphql": {"document": False, "variables": False},
+    "gen_ai": {"inputs": False, "outputs": False},
+    "mcp": {"inputs": False, "outputs": False},
+    "database_query_data": False,
+    "queues": False,
+    "stack_frame_variables": False,
+}
 
 # Keys dropped from `extra` wherever they appear. They name email content or
 # the sender; our own log calls use them (e.g. webhook.py logs from_address).
@@ -58,8 +91,9 @@ _SQLA_PARAMS_RE = re.compile(r"\[parameters: .*?\](?=\n\(Background|\Z)", re.DOT
 _ICS_TOKEN_RE = re.compile(r"/ics/[^/?#]+\.ics")
 
 # Set on an exception once reported. saq logs a job's exception again from its
-# parent task, and DedupeIntegration can't see across that boundary (its state
-# is a ContextVar, and the job ran in a child task with a copied context).
+# parent task. sdk 3's DedupeIntegration also marks the exception instance,
+# but sdk 2's kept a ContextVar that couldn't see across that task boundary;
+# this keeps the guarantee ours rather than tied to an integration default.
 _REPORTED_ATTR = "__trip_tracker_reported__"
 
 _STRUCTLOG_RESERVED = frozenset({"event", "level", "timestamp", "exc_info", "stack_info"})
@@ -84,13 +118,16 @@ def init_sentry(settings: WorkerSettings, *, component: str) -> bool:
         environment=settings.sentry_environment,
         # Errors only: GlitchTip's performance support is limited.
         traces_sample_rate=0,
-        # PII stays off by leaving both send_default_pii (deprecated in 2.72)
-        # and data_collection unset; passing data_collection would disable
-        # the default EventScrubber and opt into collecting most categories.
-        include_local_variables=False,
+        data_collection=_DATA_COLLECTION,
         # Ingest endpoints receive whole emails as the request body.
         max_request_body_size="never",
         auto_session_tracking=False,  # GlitchTip does not support sessions
+        # No longer auto-enabled in sdk 3. stdlib ERROR logs (uvicorn, saq,
+        # sqlalchemy, our own `logger.error`) become events, INFO+ become
+        # breadcrumbs; `level=None` keeps Sentry Logs off.
+        integrations=[
+            LoggingIntegration(level=None, event_level=logging.ERROR, breadcrumb_level=logging.INFO)
+        ],
         # Captures every Anthropic client error, including ones dispatch_parse
         # already handles by falling back; the parse-failure event covers it.
         disabled_integrations=[AnthropicIntegration()],
