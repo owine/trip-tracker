@@ -187,9 +187,11 @@ handlers that must distinguish 410 from 404 — never use it on mutations).
 
 `.github/workflows/ci.yml`: `lint`, `typecheck`, `test`, `security-python`
 (bandit + pip-audit), `security-secrets` (gitleaks), `security-semgrep` all
-gate `docker-build`. PRs build amd64 only with `push=false` and skip entirely
-for doc-only changes (paths-filter); pushes to main build both arches, merge a
-multi-arch manifest, cosign-sign it, and Trivy-scan the published digest.
+gate `docker-build`. amd64 and arm64 each build on a native runner
+(`ubuntu-26.04` / `ubuntu-26.04-arm`, no QEMU), on PRs and main alike. PRs
+build with `push=false` and skip entirely for doc-only changes (paths-filter);
+pushes to main push both by digest, merge a multi-arch manifest, cosign-sign
+it, and Trivy-scan the published digest.
 GHCR package is **private** — pulls need auth.
 
 `.github/workflows/release.yml` (on `release: published`): strict `vX.Y.Z`

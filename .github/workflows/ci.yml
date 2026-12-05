@@ -140,11 +140,9 @@ jobs:
         with:
           sarif_file: semgrep.sarif
 
-  # Detect whether image-relevant files changed (PR-only) and compute the
-  # docker-build matrix:
-  #   - push to main: build both amd64 and arm64 (full release pipeline)
-  #   - pull_request: build amd64 only (validation; arm64 caught post-merge)
-  # Always runs so its outputs are available to docker-build's strategy.
+  # Detect whether image-relevant files changed (PR-only). Always runs so
+  # docker-build-matrix can read its output; on push the filter step is
+  # skipped and the output is empty, which docker-build-matrix ignores.
   detect-changes:
     runs-on: ubuntu-26.04
     permissions:
@@ -152,7 +150,6 @@ jobs:
       pull-requests: read  # paths-filter uses the PR files API
     outputs:
       image: ${{ steps.filter.outputs.image }}
-      matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - if: github.event_name == 'pull_request'
@@ -171,36 +168,14 @@ jobs:
               - 'scripts/build-tailwind.sh'
               - 'README.md'
               - '.github/workflows/ci.yml'
-      - id: set-matrix
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          # The built-in github-actions manager still can't see these
-          # `runner` values: both echo lines build a quoted JSON string inside
-          # a `run:` step, not parsed YAML. They ARE tracked anyway — the
-          # shared renovate-config preset (owine/renovate-config#103) adds a
-          # customManager pattern for exactly this shape, capturing with the
-          # same shape as the built-in manager, so they land in the same PR as
-          # the literal `runs-on:` labels above. Do NOT hand-bump them.
-          #
-          # The tracking depends on the SHAPE: the regex matches
-          # `"runner":"<os>-<version>"` with the version's first character a
-          # digit and any suffix kept attached (`26.04-arm` is its own
-          # datasource version, not `26.04` decorated). Renaming the JSON key,
-          # building the string from variables, or reformatting it across
-          # lines un-tracks it silently — nothing errors anywhere.
-          if [ "$EVENT_NAME" = "push" ]; then
-            echo 'matrix=[{"platform":"linux/amd64","runner":"ubuntu-26.04","arch":"amd64"},{"platform":"linux/arm64","runner":"ubuntu-26.04-arm","arch":"arm64"}]' >> "$GITHUB_OUTPUT"
-          else
-            echo 'matrix=[{"platform":"linux/amd64","runner":"ubuntu-26.04","arch":"amd64"}]' >> "$GITHUB_OUTPUT"
-          fi
 
-  # Per-arch native image builds.
-  # - main push: full pipeline — both arches, push-by-digest to GHCR, provenance
-  #   + sbom + cosign signing + Trivy scan via downstream jobs.
-  # - pull_request: validation-only — single-arch (amd64 via detect-changes
-  #   matrix), push=false, skip provenance/sbom for speed. Catches Dockerfile
-  #   breakage before merge. Gated by paths-filter so docs/test-only PRs skip
+  # Per-arch image builds, each on a native runner for its arch (no QEMU).
+  # - main push: full pipeline — push-by-digest to GHCR, provenance + sbom,
+  #   then manifest-merge signs the multi-arch list and trivy-scan scans it.
+  # - pull_request: validation-only — the same two arches, push=false, no
+  #   provenance/sbom. Building arm64 here catches arch-specific breakage (a
+  #   dep with no aarch64 wheel, an arch-specific apt package) before merge
+  #   instead of on main. Gated by paths-filter so docs/test-only PRs skip
   #   the build entirely.
   #
   # Gated on ALL code-quality + security jobs so a failing lint, typecheck,
@@ -219,8 +194,24 @@ jobs:
       (github.event_name == 'push' || needs.detect-changes.outputs.image == 'true')
     strategy:
       fail-fast: false
+      # `runner:` is an arbitrary matrix key feeding `runs-on:` below, so
+      # Renovate's github-actions manager (literal `runs-on:` values only)
+      # can't see these labels. The shared preset's `github-runners`
+      # customManager (owine/renovate-config#103) tracks this `matrix.include`
+      # shape with the built-in manager's capture, so a runner bump moves these
+      # in the SAME PR as every literal `runs-on:` — do NOT hand-bump them.
+      # Keep the suffix attached: `26.04-arm` is its own github-runners
+      # version, not `26.04` decorated. If a bump ever lands touching only the
+      # other jobs, the preset regressed — hand-edit here, then
+      # `grep -rn ubuntu-<old> .github/`.
       matrix:
-        include: ${{ fromJson(needs.detect-changes.outputs.matrix) }}
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-26.04
+            arch: amd64
+          - platform: linux/arm64
+            runner: ubuntu-26.04-arm
+            arch: arm64
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
