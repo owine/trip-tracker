@@ -22,6 +22,10 @@ WORKDIR /app
 
 # Install OS deps needed by asyncpg / cryptography (already wheel-bundled, but keep build-essential
 # available in case a transitive dep needs to compile). These are removed in the runtime stage.
+# DL3008 (pin apt versions) is waived for this builder stage only: these
+# packages never reach the runtime image (which installs nothing from apt), so
+# pinning would add Renovate churn with no supply-chain benefit.
+# hadolint ignore=DL3008
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential libffi-dev curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
@@ -102,6 +106,9 @@ ARG BUILD_DATE=
 ENV TRIP_TRACKER_GIT_SHA=$GIT_SHA
 ENV TRIP_TRACKER_BUILD_DATE=$BUILD_DATE
 
+# DL3025 targets CMD/ENTRYPOINT signal handling; a shell-form healthcheck
+# command is fine.
+# hadolint ignore=DL3025
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD python -c "import httpx; r = httpx.get('http://127.0.0.1:8000/healthz', timeout=3); raise SystemExit(0 if r.status_code == 200 else 1)"
 
