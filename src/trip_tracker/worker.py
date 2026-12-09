@@ -147,9 +147,9 @@ async def _parse_raw_email(
         )
 
         _msg = BytesParser(policy=email_policy_default).parsebytes(raw.mime_blob)
-        assert isinstance(_msg, EmailMessage), (
+        assert isinstance(_msg, EmailMessage), (  # noqa: S101
             "BytesParser with default policy returns EmailMessage"
-        )  # nosec B101
+        )
         msg = _msg
         client = LLMClient(settings)
         outcome = await dispatch_parse(

@@ -151,8 +151,7 @@ jobs:
         with:
           python-version-file: pyproject.toml
       - run: uv sync --all-groups --frozen
-      - name: bandit
-        run: uv run bandit -c pyproject.toml -r src/
+      # No bandit step: Ruff's `S` rules (lint job) carry Bandit's checks.
       - name: pip-audit
         # Skip our own editable trip-tracker dist (not on PyPI). No --strict so
         # pip-audit doesn't count the skip as an error.
