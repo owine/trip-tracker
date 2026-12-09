@@ -116,7 +116,12 @@ jobs:
   # No CODECOV_TOKEN secret: Codecov only takes tokenless uploads from fork
   # PRs, so every same-repo run (main, Renovate, own branches) needs OIDC. The
   # action skips OIDC on forks itself (CC_FORK) and falls back to tokenless,
-  # where GitHub withholds the OIDC token anyway. Gates nothing.
+  # where GitHub withholds the OIDC token anyway. Not in docker-build's needs.
+  # A failed upload fails the job on push only: PRs ride out a Codecov outage,
+  # but main goes red rather than hiding a broken upload (one hid for 8
+  # months). release.yml requires a green main run, so after an outage re-run
+  # this job before publishing. codecov.yml keeps Codecov's statuses
+  # informational.
   coverage-upload:
     needs: test
     runs-on: ubuntu-26.04
@@ -134,7 +139,7 @@ jobs:
         with:
           files: coverage.xml
           use_oidc: true
-          fail_ci_if_error: false
+          fail_ci_if_error: ${{ github.event_name == 'push' }}
 
   security-python:
     runs-on: ubuntu-26.04
@@ -171,7 +176,7 @@ jobs:
       contents: read
       actions: read            # upload-sarif reads the workflow run
       security-events: write   # upload-sarif
-    container: returntocorp/semgrep@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
+    container: semgrep/semgrep@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       # Two p/python supply-chain rules are excluded here — both protections
