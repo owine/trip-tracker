@@ -1,0 +1,12 @@
+# Coverage is gated by pytest's fail_under (pyproject.toml), not Codecov.
+# Informational statuses still post but never go red: Renovate waits on every
+# commit status before automerging (the `python runtime` group uses
+# platformAutomerge: false), so a red Codecov status would stall it.
+coverage:
+  status:
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true
