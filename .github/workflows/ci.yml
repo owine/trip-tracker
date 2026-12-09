@@ -65,6 +65,11 @@ jobs:
 
   test:
     runs-on: ubuntu-26.04
+    # id-token: Codecov upload auth via OIDC. The repo has no CODECOV_TOKEN
+    # secret, and tokenless uploads are rejected on protected branches (main).
+    permissions:
+      contents: read
+      id-token: write
     # No Postgres service container: tests/conftest.py's pytest-postgresql
     # spawns its own ephemeral cluster from the initdb/pg_ctl first on $PATH,
     # so the installed server binaries ARE the version under test. Keep in
@@ -105,7 +110,7 @@ jobs:
         run: uv run pytest --cov --cov-report=xml --cov-report=term
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
+          use_oidc: true
           fail_ci_if_error: false
 
   security-python:
