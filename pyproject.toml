@@ -44,7 +44,6 @@ dev = [
     "types-passlib==1.7.7.20260211",
     "pre-commit==4.7.0",
     "djlint==1.54.5",
-    "bandit[toml]==1.9.4",
     "pip-audit==2.10.1",
     "icalendar==7.3.2",
 ]
@@ -74,16 +73,15 @@ select = [
     "SIM",                  # simplify
     "RUF",                  # ruff-specific
     "ASYNC",                # async correctness
-    "S",                    # bandit-lite
+    "S",                    # flake8-bandit: Bandit's checks (the CI security gate)
+    "PLE2502",              # bidirectional unicode (Bandit B613 trojansource)
     "PT",                   # pytest style
     "RET", "ARG", "PIE",
 ]
-ignore = ["S101"]           # allow `assert` in tests
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "ARG", "PT011"]
 "migrations/**" = ["E501"]
-"src/trip_tracker/search/client.py" = ["SIM105", "S110"]
 
 [tool.mypy]
 strict = true
@@ -132,9 +130,6 @@ exclude_also = [
     "if __name__ == .__main__.:",
     "raise NotImplementedError",
 ]
-
-[tool.bandit]
-exclude_dirs = ["tests", "migrations"]
 
 [tool.djlint]
 profile = "jinja"
