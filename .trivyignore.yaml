@@ -43,6 +43,13 @@
 # DELETE both entries (don't wait for expiry). The zlib1g CVEs that kept main
 # red 11-08 -> 11-28 were fixed by the 08a4c22 bump (#403) and never
 # suppressed.
+#
+# --- Update (2026-12-09) ---------------------------------------------------
+#
+# libzstd1 entry (CVE-2026-124851) deleted: the python:3.15.3-slim base
+# (3d798c8, #442) ships the fixed 1.5.7+dfsg-1+deb13u1, checked with
+# dpkg-query and an unsuppressed Trivy 0.70.0 scan of that digest. The
+# shadow entry stays: 3d798c8 still ships passwd/login.defs 1:4.17.4-2.
 
 # --- Resolved history ------------------------------------------------------
 #
@@ -60,23 +67,14 @@
 # of the 2026-09-24 expiry.
 
 vulnerabilities:
-  - id: CVE-2026-124851
-    statement: >-
-      libzstd1 1.5.7+dfsg-1 in the python:3.15.2-slim base (08a4c22, the
-      newest upstream digest). Fixed in trixie-security 1.5.7+dfsg-1+deb13u1,
-      but the official image has not been rebuilt with it. Exposure is low:
-      it requires an attacker who controls zstd input and reads the output,
-      and the app never decompresses zstd from users. Delete this entry when
-      Renovate lands the rebuilt digest.
-    expired_at: 2026-12-28
   - id: CVE-2026-135901
     statement: >-
-      shadow (passwd, login.defs) 1:4.17.4-2 in the python:3.15.2-slim base
-      (08a4c22, the newest upstream digest). Fixed in trixie-security
+      shadow (passwd, login.defs) 1:4.17.4-2 in the python:3.15.2-slim
+      (08a4c22) and python:3.15.3-slim (3d798c8) bases. Fixed in trixie-security
       1:4.17.4-2+deb13u1, but the official image has not been rebuilt with
       it. The flaw is in the setuid newgidmap helper, which the app (fixed
       non-root user, no user namespaces) never runs. Delete this entry when
-      Renovate lands the rebuilt digest.
+      Renovate lands a base digest that ships 1:4.17.4-2+deb13u1.
     expired_at: 2026-12-28
 
 secrets:
