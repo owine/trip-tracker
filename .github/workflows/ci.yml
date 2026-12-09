@@ -113,9 +113,10 @@ jobs:
   # Separate from `test` so no dependency or test code ever runs in a job that
   # can mint an OIDC token: any code holding id-token can request one for ANY
   # audience, and release.yml trusts Fulcio certs for ci.yml@refs/heads/main.
-  # Pushes to main need OIDC (no CODECOV_TOKEN secret; tokenless uploads are
-  # rejected on protected branches). PRs upload tokenless, which also covers
-  # forks, where GitHub withholds the OIDC token. Gates nothing.
+  # No CODECOV_TOKEN secret: Codecov only takes tokenless uploads from fork
+  # PRs, so every same-repo run (main, Renovate, own branches) needs OIDC. The
+  # action skips OIDC on forks itself (CC_FORK) and falls back to tokenless,
+  # where GitHub withholds the OIDC token anyway. Gates nothing.
   coverage-upload:
     needs: test
     runs-on: ubuntu-26.04
@@ -132,7 +133,7 @@ jobs:
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
         with:
           files: coverage.xml
-          use_oidc: ${{ github.event_name == 'push' }}
+          use_oidc: true
           fail_ci_if_error: false
 
   security-python:
