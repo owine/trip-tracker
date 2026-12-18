@@ -22,7 +22,7 @@ dependencies = [
     "structlog==26.1.0",
     "python-multipart==0.0.34",
     "anthropic==2.22.0",
-    "redis==8.2.0",
+    "redis==8.2.1",
     "extruct==0.18.0",
     "saq[hiredis]==0.26.5",
     "meilisearch-python-sdk==8.1.6",
