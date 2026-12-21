@@ -37,6 +37,7 @@ from typing import Any, Literal
 
 import extruct
 
+from trip_tracker.parsers._email_text import decode_text_payload
 from trip_tracker.parsers.base import ParseResult, SegmentDraft
 
 logger = logging.getLogger(__name__)
@@ -49,11 +50,11 @@ def _extract_html(msg: EmailMessage) -> str:
             if part.get_content_type() == "text/html":
                 payload = part.get_payload(decode=True)
                 if isinstance(payload, bytes):
-                    return payload.decode(part.get_content_charset() or "utf-8", errors="replace")
+                    return decode_text_payload(payload, part.get_content_charset())
     if msg.get_content_type() == "text/html":
         payload = msg.get_payload(decode=True)
         if isinstance(payload, bytes):
-            return payload.decode(msg.get_content_charset() or "utf-8", errors="replace")
+            return decode_text_payload(payload, msg.get_content_charset())
     return ""
 
 

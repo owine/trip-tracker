@@ -21,6 +21,7 @@ from trip_tracker.db import get_session
 from trip_tracker.models.forwarding_alias import ForwardingAlias
 from trip_tracker.models.raw_email import RawEmail
 from trip_tracker.models.user import User
+from trip_tracker.parsers._email_text import decode_text_payload
 from trip_tracker.templating import register_globals
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -234,12 +235,14 @@ async def raw_email_detail(
         for part in msg.walk():
             if part.get_content_type() == "text/plain":
                 raw_payload = part.get_payload(decode=True)
-                text_body = raw_payload.decode() if isinstance(raw_payload, bytes) else ""
+                if isinstance(raw_payload, bytes):
+                    text_body = decode_text_payload(raw_payload, part.get_content_charset())
                 break
     else:
         if msg.get_content_type() == "text/plain":
             raw_payload = msg.get_payload(decode=True)
-            text_body = raw_payload.decode() if isinstance(raw_payload, bytes) else ""
+            if isinstance(raw_payload, bytes):
+                text_body = decode_text_payload(raw_payload, msg.get_content_charset())
     return templates.TemplateResponse(
         request,
         "admin/raw_email_detail.html",

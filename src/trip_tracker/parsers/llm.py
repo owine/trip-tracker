@@ -19,6 +19,7 @@ from typing import Any
 from anthropic import AsyncAnthropic
 
 from trip_tracker.config import WorkerSettings
+from trip_tracker.parsers._email_text import decode_text_payload
 from trip_tracker.parsers.base import ParseResult, SegmentDraft
 from trip_tracker.schemas.llm import EXTRACT_SEGMENTS_TOOL, SYSTEM_PROMPT
 
@@ -72,14 +73,13 @@ def _msg_to_text(msg: EmailMessage) -> str:
             if part.get_content_type() == "text/plain":
                 payload = part.get_payload(decode=True)
                 if isinstance(payload, bytes):
-                    charset = part.get_content_charset() or "utf-8"
-                    parts.append(payload.decode(charset, errors="replace"))
+                    parts.append(decode_text_payload(payload, part.get_content_charset()))
                 break
     else:
         if msg.get_content_type().startswith("text/"):
             payload = msg.get_payload(decode=True)
             if isinstance(payload, bytes):
-                parts.append(payload.decode(msg.get_content_charset() or "utf-8", errors="replace"))
+                parts.append(decode_text_payload(payload, msg.get_content_charset()))
     return "\n".join(parts)
 
 
