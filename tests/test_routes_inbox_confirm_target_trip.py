@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -15,6 +15,7 @@ from trip_tracker.app import create_app
 from trip_tracker.auth.session import SessionPayload, encode_session
 from trip_tracker.config import Settings
 from trip_tracker.models.document import Document
+from trip_tracker.models.expense import Expense
 from trip_tracker.models.forwarding_alias import ForwardingAlias
 from trip_tracker.models.raw_email import RawEmail
 from trip_tracker.models.segment import Segment
@@ -683,3 +684,69 @@ async def test_confirm_keeps_a_trip_that_still_has_documents(
     assert seg.trip_id == target.id
     docs = (await db_session.execute(select(Document.trip_id))).scalars().all()
     assert docs == [auto.id]
+
+
+# ---------------------------------------------------------------------------
+# Expenses on the trip the segments leave
+# ---------------------------------------------------------------------------
+
+
+def _expense(user: User, trip: Trip, segment: Segment | None) -> Expense:
+    return Expense(
+        trip_id=trip.id,
+        segment_id=segment.id if segment else None,
+        owner_user_id=user.id,
+        amount_minor=1000,
+        currency="USD",
+        fx_rate=1,
+        amount_home_minor=1000,
+        home_currency="USD",
+        category="transit",
+        incurred_on=date(2026, 6, 1),
+    )
+
+
+@pytest.mark.asyncio
+async def test_confirm_moves_expenses_linked_to_moved_segments(
+    db_session: AsyncSession, authenticated_client_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two on one priced segment: both move, and confirm neither fails on the
+    pair nor adds an automatic third."""
+    user = await _make_user(db_session)
+    raw = await _make_raw(db_session)
+    target, auto = await _two_trips(db_session, user)
+    seg = await _make_segment(db_session, user=user, trip=auto, raw=raw)
+    seg.details = {"total_price": 10.0, "price_currency": "USD"}
+    db_session.add_all([_expense(user, auto, seg), _expense(user, auto, seg)])
+    await db_session.commit()
+
+    _mock_redis(monkeypatch)
+    monkeypatch.setattr("trip_tracker.routes.inbox.enqueue_meili_sync", AsyncMock())
+    async with authenticated_client_factory(user) as c:
+        r = await c.post(f"/inbox/{raw.id}/confirm?target_trip={target.id}")
+    assert r.status_code == 303
+
+    rows = (await db_session.execute(select(Expense.trip_id, Expense.segment_id))).all()
+    assert [tuple(row) for row in rows] == [(target.id, seg.id)] * 2
+    trips = (await db_session.execute(select(Trip.id))).scalars().all()
+    assert trips == [target.id], "the emptied trip is still cleaned up"
+
+
+@pytest.mark.asyncio
+async def test_confirm_keeps_a_trip_that_still_has_expenses(
+    db_session: AsyncSession, authenticated_client_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = await _make_user(db_session)
+    raw = await _make_raw(db_session)
+    target, auto = await _two_trips(db_session, user)
+    await _make_segment(db_session, user=user, trip=auto, raw=raw)
+    db_session.add(_expense(user, auto, None))
+    await db_session.commit()
+
+    _mock_redis(monkeypatch)
+    monkeypatch.setattr("trip_tracker.routes.inbox.enqueue_meili_sync", AsyncMock())
+    async with authenticated_client_factory(user) as c:
+        r = await c.post(f"/inbox/{raw.id}/confirm?target_trip={target.id}")
+    assert r.status_code == 303
+
+    assert (await db_session.execute(select(Expense.trip_id))).scalars().all() == [auto.id]
