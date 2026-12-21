@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, LargeBinary, String, Text, func
+from sqlalchemy import CheckConstraint, DateTime, Index, LargeBinary, String, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -24,19 +24,15 @@ class RawEmail(Base):
             # matching what Alembic created in the initial migration.
             name="parse_status",
         ),
+        Index("ix_raw_emails_received_at", text("received_at DESC")),
+        Index("ix_raw_emails_parse_status", "parse_status"),
+        Index("ix_raw_emails_to_address", "to_address"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    # Note: NO `index=True` on these columns — the Alembic migration creates
-    # the indexes with explicit names. Setting `index=True` here would cause
-    # SQLAlchemy's metadata naming convention (from models/base.py) to also
-    # auto-create an index, colliding with the migration on the same column.
-    # `unique=True` on message_id is fine because Alembic creates the unique
-    # *constraint* (named `uq_raw_emails_message_id`) which Postgres backs
-    # with a btree — different name space from `ix_*` indexes.
     to_address: Mapped[str] = mapped_column(String(320), nullable=False)
     from_address: Mapped[str] = mapped_column(String(320), nullable=False)
     subject: Mapped[str | None] = mapped_column(Text, nullable=True)
