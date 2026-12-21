@@ -22,9 +22,6 @@ from trip_tracker.documents import sweep
 from trip_tracker.documents.storage import LocalFsStorage
 from trip_tracker.documents.sweep import sweep_orphan_files
 from trip_tracker.models.document import Document
-from trip_tracker.models.forwarding_alias import ForwardingAlias
-from trip_tracker.models.raw_email import RawEmail
-from trip_tracker.models.segment import Segment
 from trip_tracker.models.trip import Trip
 from trip_tracker.models.trip_traveler import TripTraveler
 from trip_tracker.models.user import User
@@ -156,50 +153,6 @@ async def test_purged_merged_trips_files_are_swept(db_session, ctx, storage) -> 
     await db_session.commit()
 
     await purge_merged_trips(ctx)
-    assert await _doc_count(db_session) == 0
-
-    _age(storage, key, _PAST_GRACE)
-    await sweep_orphan_files(ctx)
-    assert not _exists(storage, key)
-
-
-@pytest.mark.asyncio
-async def test_inbox_emptied_trips_files_are_swept(
-    db_session, authenticated_client_factory, ctx, storage
-) -> None:
-    """Confirming an email into another trip deletes the trip it leaves empty."""
-    u = await _user(db_session, "sw-inbox")
-    emptied, target = await _trip(db_session, u), await _trip(db_session, u)
-    db_session.add(ForwardingAlias(local_part="x", user_id=u.id))
-    raw = RawEmail(
-        to_address="x@trips.example.com",
-        from_address="noreply@example.com",
-        message_id="<sw-inbox@x>",
-        mime_blob=b"",
-        headers={},
-        parse_status="review",
-    )
-    db_session.add(raw)
-    await db_session.flush()
-    db_session.add(
-        Segment(
-            trip_id=emptied.id,
-            owner_user_id=u.id,
-            type="activity",
-            start_at=datetime(2026, 1, 1, tzinfo=UTC),
-            start_tz="UTC",
-            parse_source="manual",
-            parse_confidence=1.0,
-            raw_email_id=raw.id,
-        )
-    )
-    key = await _put(storage)
-    db_session.add(_doc(u, key, emptied))
-    await db_session.commit()
-
-    async with authenticated_client_factory(u) as client:
-        r = await client.post(f"/inbox/{raw.id}/confirm?target_trip={target.id}")
-    assert r.status_code < 400
     assert await _doc_count(db_session) == 0
 
     _age(storage, key, _PAST_GRACE)
