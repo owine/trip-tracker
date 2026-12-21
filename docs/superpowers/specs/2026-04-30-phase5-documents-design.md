@@ -98,9 +98,9 @@ Alembic migration: `phase5_documents`. SQLAlchemy ORM uses `mapped_column(server
 
 ### 4.2 Cascade semantics
 
-- **Trip delete → documents delete** via SQL `ON DELETE CASCADE` on `trip_id`. Disk files are removed by a SQLAlchemy `after_delete` event listener that calls `storage.delete(storage_key)`. The listener is registered in `trip_tracker.documents.events` and tested against a real Postgres + tmp-path FS.
+- **Trip delete → documents delete** via SQL `ON DELETE CASCADE` on `trip_id`. Disk files are removed later by the hourly `sweep_orphan_files` worker job (`trip_tracker.documents.sweep`), which deletes files no committed row references after a 1-hour grace period. (It replaced an `after_delete` listener on 2026-12-21: SQL cascades never fire ORM events.)
 - **Segment delete → segment_id set NULL** (`ON DELETE SET NULL`). The doc survives the segment delete and remains attached to the trip. Rationale: deleting a flight segment shouldn't destroy the boarding-pass PDF.
-- **User delete → documents delete** (`ON DELETE CASCADE` on `owner_user_id`). Disk cleanup via the same listener.
+- **User delete → documents delete** (`ON DELETE CASCADE` on `owner_user_id`). Disk cleanup via the same job.
 
 ### 4.3 Uniqueness — `UNIQUE (owner_user_id, sha256)`
 

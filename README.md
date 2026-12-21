@@ -91,6 +91,12 @@ one file on disk, one row in the database (UNIQUE constraint on
 `owner_user_id + sha256`). v0.5.0 ships local storage only; S3/MinIO is a
 Phase 5.x candidate.
 
+Deleting a document or trip removes the database rows at once; the worker
+deletes the files later. An hourly job (`sweep_orphan_files`) removes files no
+document row references, once they're over an hour old. When restoring a
+backup, start the worker only after the database is restored: against an empty
+database, every stored file counts as unreferenced.
+
 ### Reverse-proxy serving (recommended)
 
 By default, the FastAPI app streams downloads via `FileResponse`. For better

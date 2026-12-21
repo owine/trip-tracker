@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -27,7 +28,11 @@ class StorageBackend(Protocol):
     """
 
     async def put(self, sha256: str, content: bytes) -> str:
-        """Persist content. Returns storage_key. Idempotent on identical content."""
+        """Persist content. Returns storage_key. Idempotent on identical content.
+
+        Reusing an existing file refreshes its modification time, which keeps
+        the orphan sweep (documents/sweep.py) off it until the row commits.
+        """
 
     async def open(self, storage_key: str) -> AsyncIterator[bytes]:
         """Iterate file content in chunks. Raises ValueError on bad key."""
@@ -36,6 +41,15 @@ class StorageBackend(Protocol):
         """Remove file. Idempotent: missing file is not an error.
 
         Raises ValueError on a malformed key (path-traversal guard).
+        """
+
+    async def list_files(self) -> dict[str, datetime]:
+        """Every stored key with its modification time (UTC)."""
+
+    async def modified_at(self, storage_key: str) -> datetime | None:
+        """Modification time (UTC), or None if the file is missing.
+
+        Raises ValueError on a malformed key.
         """
 
     def absolute_path(self, storage_key: str) -> str | None:
@@ -54,7 +68,11 @@ class LocalFsStorage:
             raise ValueError(f"invalid sha256: {sha256!r}")
         key = f"{sha256[:2]}/{sha256}"
         target = self._root / key
-        if target.exists():
+        try:
+            os.utime(target)
+        except FileNotFoundError:
+            pass  # new content: write it below
+        else:
             return key
         target.parent.mkdir(parents=True, exist_ok=True)
         tmp = target.with_suffix(".tmp")
@@ -80,6 +98,25 @@ class LocalFsStorage:
             path.unlink()
         except FileNotFoundError:
             return  # idempotent
+
+    async def list_files(self) -> dict[str, datetime]:
+        files: dict[str, datetime] = {}
+        for path in self._root.glob("*/*"):
+            key = path.relative_to(self._root).as_posix()
+            if not _KEY_RE.fullmatch(key):
+                continue  # e.g. the .tmp of a put in progress
+            modified = await self.modified_at(key)
+            if modified is not None:
+                files[key] = modified
+        return files
+
+    async def modified_at(self, storage_key: str) -> datetime | None:
+        _validate_key(storage_key)
+        try:
+            mtime = (self._root / storage_key).stat().st_mtime
+        except FileNotFoundError:
+            return None
+        return datetime.fromtimestamp(mtime, UTC)
 
     def absolute_path(self, storage_key: str) -> str:
         _validate_key(storage_key)
