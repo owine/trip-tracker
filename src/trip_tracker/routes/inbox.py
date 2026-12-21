@@ -28,6 +28,7 @@ from trip_tracker.expenses.currencies import minor_digits
 from trip_tracker.expenses.freeze import freeze_fx
 from trip_tracker.expenses.fx import FxError
 from trip_tracker.ingest.webhook import enqueue_parse
+from trip_tracker.models.document import Document
 from trip_tracker.models.expense import Expense
 from trip_tracker.models.forwarding_alias import ForwardingAlias
 from trip_tracker.models.raw_email import RawEmail
@@ -262,6 +263,8 @@ async def confirm(
     raw = await _load_owned(db, user, raw_id)
     raw.parse_status = "parsed"
 
+    deleted_trip_ids: list[uuid.UUID] = []
+    moved_document_ids: list[uuid.UUID] = []
     if target_trip is not None:
         # Validate the target trip.
         target = (await db.execute(select(Trip).where(Trip.id == target_trip))).scalar_one_or_none()
@@ -291,6 +294,25 @@ async def confirm(
         await db.execute(
             update(Segment).where(Segment.raw_email_id == raw_id).values(trip_id=target_trip)
         )
+        # Their documents go with them. Left behind, they'd be cascade-deleted
+        # with the emptied trip below.
+        moved_document_ids = list(
+            (
+                await db.execute(
+                    update(Document)
+                    .where(
+                        Document.segment_id.in_(
+                            select(Segment.id).where(Segment.raw_email_id == raw_id)
+                        ),
+                        Document.trip_id.is_distinct_from(target_trip),
+                    )
+                    .values(trip_id=target_trip)
+                    .returning(Document.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
 
         # Widen target's date range to span the moved segments.
         seg_date_extents = (
@@ -315,9 +337,9 @@ async def confirm(
             target.updated_at = datetime.now(UTC)
 
         # Clean up trips that are now empty (had only segments from this raw_email).
+        # A trip that still has documents stays: they'd be deleted with it.
         # Only delete if the trip is owned by this user (defensive). Capture
         # deleted IDs so we can enqueue meili removals after commit.
-        deleted_trip_ids: list[uuid.UUID] = []
         for old_trip_id in old_trip_ids:
             if old_trip_id is None or old_trip_id == target_trip:
                 continue
@@ -326,7 +348,12 @@ async def confirm(
                     select(func.count(Segment.id)).where(Segment.trip_id == old_trip_id)
                 )
             ).scalar_one()
-            if remaining == 0:
+            has_documents = (
+                await db.execute(
+                    select(Document.id).where(Document.trip_id == old_trip_id).limit(1)
+                )
+            ).first() is not None
+            if remaining == 0 and not has_documents:
                 old_trip = (
                     await db.execute(
                         select(Trip).where(
@@ -354,11 +381,14 @@ async def confirm(
 
     await db.commit()
 
-    # Enqueue meili sync for the target + each deleted old trip (worker
-    # removes from index when the row is gone post-commit).
+    # Enqueue meili sync for the target, each moved document (its trip and
+    # travelers changed) and each deleted old trip (worker removes from index
+    # when the row is gone post-commit).
     if target_trip is not None:
         settings_for_sync: Settings = request.app.state.settings
         await enqueue_meili_sync(settings_for_sync, entity="trip", entity_id=target_trip)
+        for document_id in moved_document_ids:
+            await enqueue_meili_sync(settings_for_sync, entity="document", entity_id=document_id)
         for deleted_id in deleted_trip_ids:
             await enqueue_meili_sync(settings_for_sync, entity="trip", entity_id=deleted_id)
 
