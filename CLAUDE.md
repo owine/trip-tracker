@@ -36,7 +36,7 @@ uv run pytest                         # full suite
 uv run pytest tests/test_worker.py    # one file
 uv run pytest tests/test_worker.py::test_name -x       # one test
 uv run pytest -k "dedup and not llm"  # by expression
-uv run pytest --cov --cov-report=term # with coverage (fail_under = 85)
+uv run pytest --cov --cov-report=term # with coverage (fail_under = 94)
 uv run ruff check . && uv run ruff format --check .
 uv run mypy                           # strict; `files = ["src"]` — tests aren't typechecked
 uv run djlint src/trip_tracker/templates --check

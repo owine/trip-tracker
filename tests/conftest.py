@@ -47,6 +47,46 @@ async def db_session(db_url: str) -> AsyncIterator[AsyncSession]:
     await engine.dispose()
 
 
+@pytest.fixture
+def authenticated_client_factory(db_url: str, monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def]
+    """Return ``make(user)``: an async context manager yielding an httpx client
+    logged in as ``user`` against a fresh app (lifespan running) on the test DB.
+
+    Settings + app are rebuilt per call, so a test can monkeypatch env BEFORE
+    invoking the factory and have the change take effect.
+    """
+    from contextlib import asynccontextmanager
+
+    import httpx
+
+    from trip_tracker.app import create_app
+    from trip_tracker.auth.session import SessionPayload, encode_session
+    from trip_tracker.config import Settings
+
+    monkeypatch.setenv("DATABASE_URL", db_url)
+
+    @asynccontextmanager
+    async def _make(user):  # type: ignore[no-untyped-def]
+        settings = Settings()
+        app = create_app(settings=settings)
+        cookie = encode_session(
+            SessionPayload(user_id=user.id, oidc_subject=user.oidc_subject),
+            secret=settings.session_secret.get_secret_value(),
+            max_age=3600,
+        )
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://test",
+                cookies={"tt_session": cookie},
+            ) as client,
+        ):
+            yield client
+
+    return _make
+
+
 @pytest.fixture(autouse=True)
 def _set_required_env(monkeypatch: pytest.MonkeyPatch, tmp_path: pytest.TempPathFactory) -> None:
     """Populate required env vars so importing config.Settings doesn't fail."""
