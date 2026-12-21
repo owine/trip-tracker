@@ -2,52 +2,10 @@
 
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
-
-import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from trip_tracker.app import create_app
-from trip_tracker.auth.session import SessionPayload, encode_session
-from trip_tracker.config import Settings
 from trip_tracker.models.user import User
-
-
-def _cookie(user, settings):
-    return {
-        "tt_session": encode_session(
-            SessionPayload(user_id=user.id, oidc_subject=user.oidc_subject),
-            secret=settings.session_secret.get_secret_value(),
-            max_age=3600,
-        )
-    }
-
-
-@asynccontextmanager
-async def _ctx(app, settings, user):
-    transport = httpx.ASGITransport(app=app)
-    async with (
-        app.router.lifespan_context(app),
-        httpx.AsyncClient(
-            transport=transport,
-            base_url="http://test",
-            cookies=_cookie(user, settings),
-        ) as client,
-    ):
-        yield client
-
-
-@pytest.fixture
-def authenticated_client_factory(db_url, monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", db_url)
-
-    def _make(user):
-        settings = Settings()
-        app = create_app(settings=settings)
-        return _ctx(app, settings, user)
-
-    return _make
 
 
 @pytest.mark.asyncio
