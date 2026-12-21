@@ -202,7 +202,11 @@ jobs:
   # docker-build-matrix can read its output; on push the filter step is
   # skipped and the output is empty, which docker-build-matrix ignores.
   detect-changes:
-    runs-on: ubuntu-26.04
+    # A light API job (checkout + paths-filter's PR files API), so it runs on
+    # the 1-vCPU ubuntu-slim container. That label floats (no OS version in
+    # it), and Renovate deliberately doesn't track it. Slim kills a job at 15 min.
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read  # paths-filter uses the PR files API
@@ -342,7 +346,10 @@ jobs:
   docker-build:
     needs: docker-build-matrix
     if: always()
-    runs-on: ubuntu-26.04
+    # A light shell job: ubuntu-slim, a floating label Renovate deliberately
+    # doesn't track. Keep the job name; it's the required check.
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
     steps:
       - name: Verify matrix succeeded or was skipped
         env:
