@@ -63,6 +63,8 @@ class WorkerSettings(BaseSettings):
 
     # Phase 5 — documents storage path (worker writes email attachments here)
     documents_dir: Path = Path("/data/documents")
+    # Lets the orphan sweep delete more than half the stored files in one run.
+    sweep_allow_mass_delete: bool = False
 
     @field_validator("database_url")
     @classmethod
