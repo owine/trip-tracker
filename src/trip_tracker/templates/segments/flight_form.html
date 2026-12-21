@@ -16,7 +16,7 @@
     {% endif %}
     flight
   </h1>
-  {% if errors %}<p class="mt-2 text-red-600">{{ errors._form }}</p>{% endif %}
+  {% if errors %}<p class="mt-2 text-red-600">{{ errors.values() | join(" ") }}</p>{% endif %}
   <form method="post"
         action="{% if edit_segment_id %}/trips/{{ edit_trip_id }}/segments/{{ edit_segment_id }}{% else %}/segments{% endif %}"
         class="mt-6 space-y-4">
