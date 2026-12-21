@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -87,3 +89,38 @@ def test_protocol_satisfied(storage: LocalFsStorage) -> None:
     """Static check: LocalFsStorage matches StorageBackend Protocol."""
     sb: StorageBackend = storage  # would mypy-fail if shape mismatches
     assert sb is storage
+
+
+@pytest.mark.asyncio
+async def test_put_refreshes_modification_time_of_existing_file(storage: LocalFsStorage) -> None:
+    key = await storage.put("a" * 64, b"x")
+    os.utime(storage.absolute_path(key), (0, 0))
+    before = datetime.now(UTC) - timedelta(seconds=2)
+
+    await storage.put("a" * 64, b"x")
+
+    modified = await storage.modified_at(key)
+    assert modified is not None
+    assert modified >= before
+
+
+@pytest.mark.asyncio
+async def test_list_files_reports_stored_keys_only(storage: LocalFsStorage, tmp_path: Path) -> None:
+    key = await storage.put("a" * 64, b"x")
+    os.utime(storage.absolute_path(key), (0, 0))
+    (tmp_path / "stray.txt").write_text("not ours")
+    (tmp_path / "aa" / ("b" * 64 + ".tmp")).write_text("half-written put")
+
+    assert await storage.list_files() == {key: datetime.fromtimestamp(0, UTC)}
+
+
+@pytest.mark.asyncio
+async def test_modified_at_is_none_for_missing_file(storage: LocalFsStorage) -> None:
+    assert await storage.modified_at(GOOD_KEY) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad", BAD_KEYS)
+async def test_modified_at_rejects_path_traversal(storage: LocalFsStorage, bad: str) -> None:
+    with pytest.raises(ValueError):
+        await storage.modified_at(bad)
