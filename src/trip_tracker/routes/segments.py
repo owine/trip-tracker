@@ -88,8 +88,10 @@ def _apply_award_from_form(seg: Segment, form: dict[str, str]) -> dict[str, str]
         loc = first.get("loc") or ()
         field = ".".join(str(p) for p in loc) if loc else "award"
         return {"award": f"{field}: {first['msg']}"}
-    except ValueError as exc:
-        return {"award": str(exc)}
+    except ValueError:
+        # int() on a non-integer amount; its message ("invalid literal for
+        # int() with base 10: 'lots'") isn't fit to show a user.
+        return {"award": "award points and cash amounts must be whole numbers"}
     details = dict(seg.details or {})
     details["award"] = award.model_dump(exclude_none=True)
     seg.details = details
