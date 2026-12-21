@@ -26,10 +26,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 import trip_tracker.parsers.vendors  # noqa: F401  # register all packs
 from trip_tracker.config import WorkerSettings
-from trip_tracker.documents.events import set_storage_for_events
 from trip_tracker.documents.extract import extract_document
 from trip_tracker.documents.persist import persist_pdf_attachments
 from trip_tracker.documents.storage import LocalFsStorage
+from trip_tracker.documents.sweep import sweep_orphan_files
 from trip_tracker.models.forwarding_alias import ForwardingAlias
 from trip_tracker.models.raw_email import RawEmail
 from trip_tracker.models.segment import Segment
@@ -390,7 +390,6 @@ async def startup(ctx: dict[str, Any]) -> None:
     ctx["engine"] = create_async_engine(str(s.database_url))
     ctx["meili"] = build_client(s)
     ctx["storage"] = LocalFsStorage(Path(s.documents_dir))
-    set_storage_for_events(ctx["storage"])
     ctx["redis"] = AsyncRedis.from_url(s.redis_url)  # NEW for Phase 7
 
 
@@ -417,13 +416,19 @@ settings = {
         extract_document,
         refresh_weather,
         purge_merged_trips,
+        sweep_orphan_files,
     ],
     # Daily 04:00 UTC: sweep trips soft-merged >= 7 days ago. Quiet hour to
     # avoid contending with users / ingest spikes.
     # saq's CronJob is Generic[CtxType] bound to saq.types.Context (a TypedDict);
     # our task uses `dict[str, Any]` like every other task in this module, so
     # mypy refuses the implicit bind. The cast is purely a type-checker hint.
-    "cron_jobs": [CronJob(purge_merged_trips, cron="0 4 * * *")],  # type: ignore[type-var]
+    "cron_jobs": [
+        CronJob(purge_merged_trips, cron="0 4 * * *"),  # type: ignore[type-var]
+        # Hourly, off the hour so it doesn't coincide with the purge. The
+        # timeout replaces saq's 10 s default; the sweep stats every file.
+        CronJob(sweep_orphan_files, cron="30 * * * *", timeout=300),  # type: ignore[type-var]
+    ],
     "startup": startup,
     "shutdown": shutdown,
     "concurrency": 1,  # one task at a time per worker; matches arq's effective default
