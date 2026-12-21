@@ -210,3 +210,12 @@ async def test_create_flight_with_blank_iata_from_browser_form(
         r = await client.post("/segments", data=data, follow_redirects=False)
 
     assert r.status_code == 303, r.text[:500]
+
+
+@pytest.mark.parametrize("data", ["not a mapping", ["a", "b"], 42])
+def test_non_mapping_input_left_to_pydantic(data: object) -> None:
+    """The blank-to-None hook only rewrites dicts; anything else passes through
+    so pydantic reports its own model_type error instead of the hook crashing."""
+    with pytest.raises(ValidationError) as exc:
+        CarSegmentForm.model_validate(data)
+    assert exc.value.errors()[0]["type"] == "model_type"
