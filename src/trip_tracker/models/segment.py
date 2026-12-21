@@ -12,6 +12,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     String,
     func,
 )
@@ -47,11 +48,13 @@ class Segment(Base):
             "parse_confidence >= 0 AND parse_confidence <= 1",
             name="ck_segments_confidence_range",
         ),
+        Index("ix_segments_trip_id", "trip_id"),
+        Index("ix_segments_owner_user_id_start_at", "owner_user_id", "start_at"),
+        Index("ix_segments_start_at", "start_at"),
+        Index("ix_segments_search_text", "search_text", postgresql_using="gin"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    # NO `index=True` on these columns — see RawEmail comment. Alembic owns
-    # all `ix_*` index creation; ORM-level index=True would collide.
     trip_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("trips.id", ondelete="CASCADE"),

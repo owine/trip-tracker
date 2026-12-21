@@ -7,7 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Numeric, String, func
+from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Index, Numeric, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -24,6 +24,12 @@ class Expense(Base):
     """One trip expense with frozen-at-entry FX. Spec §4.1."""
 
     __tablename__ = "expenses"
+    __table_args__ = (
+        Index("ix_expenses_trip", "trip_id"),
+        Index("ix_expenses_segment", "segment_id"),
+        Index("ix_expenses_owner", "owner_user_id"),
+        Index("ix_expenses_incurred", "incurred_on"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     trip_id: Mapped[uuid.UUID] = mapped_column(
@@ -52,7 +58,7 @@ class Expense(Base):
     amount_home_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
     home_currency: Mapped[str] = mapped_column(String(3), nullable=False)
     category: Mapped[str] = mapped_column(String(32), nullable=False)
-    notes: Mapped[str | None] = mapped_column(String, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     incurred_on: Mapped[date] = mapped_column(Date, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="paid")
     deposit_minor: Mapped[int | None] = mapped_column(BigInteger, nullable=True)

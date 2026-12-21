@@ -143,9 +143,14 @@ handlers that must distinguish 410 from 404 — never use it on mutations).
 
 ## Conventions and landmines
 
-- **Alembic owns all indexes.** Models deliberately omit `index=True`; adding it
-  produces duplicate `ix_*` creation. Constraint names come from the naming
-  convention in `models/base.py` so autogenerate diffs stay stable.
+- **Declare every index in the model and create it in a migration, under the
+  same explicit name.** Use `Index("ix_...", ...)` in `__table_args__`, not
+  `index=True`, whose generated name often differs from the migration's.
+  `tests/test_migrations_drift.py` fails on any drift autogenerate can see. It
+  doesn't compare an index's method (GIN) or partial `WHERE`, so
+  check those by hand and add them to that file's index-options test.
+  Constraint names come from the naming convention in `models/base.py` so
+  autogenerate diffs stay stable.
 - **JSONB columns must be rebound, not mutated.** `raw.headers = {**raw.headers,
   ...}` — in-place mutation won't mark the column dirty.
 - **`/api/ingest/forwardemail` must return 200.** ForwardEmail treats any other
