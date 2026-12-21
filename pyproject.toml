@@ -20,7 +20,7 @@ dependencies = [
     "httpx==0.29.0",
     "itsdangerous==2.2.0",
     "structlog==26.1.0",
-    "python-multipart==0.0.36",
+    "python-multipart==0.0.37",
     "anthropic==2.22.0",
     "redis==8.2.1",
     "extruct==0.18.0",
