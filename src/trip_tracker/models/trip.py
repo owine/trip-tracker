@@ -6,7 +6,7 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, String, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,7 +15,16 @@ from trip_tracker.models.base import Base
 
 class Trip(Base):
     __tablename__ = "trips"
-    __table_args__ = (CheckConstraint("end_date >= start_date", name="ck_trips_date_range"),)
+    __table_args__ = (
+        CheckConstraint("end_date >= start_date", name="ck_trips_date_range"),
+        Index(
+            "ix_trips_owner_dates",
+            "created_by",
+            "start_date",
+            "end_date",
+            postgresql_where=text("merged_into_id IS NULL"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
