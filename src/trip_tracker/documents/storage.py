@@ -52,6 +52,12 @@ class StorageBackend(Protocol):
         Raises ValueError on a malformed key.
         """
 
+    async def size(self, storage_key: str) -> int | None:
+        """Size in bytes, or None if the file is missing.
+
+        Raises ValueError on a malformed key.
+        """
+
     def absolute_path(self, storage_key: str) -> str | None:
         """Return absolute FS path for X-Accel mode, or None if not local."""
 
@@ -117,6 +123,13 @@ class LocalFsStorage:
         except FileNotFoundError:
             return None
         return datetime.fromtimestamp(mtime, UTC)
+
+    async def size(self, storage_key: str) -> int | None:
+        _validate_key(storage_key)
+        try:
+            return (self._root / storage_key).stat().st_size
+        except FileNotFoundError:
+            return None
 
     def absolute_path(self, storage_key: str) -> str:
         _validate_key(storage_key)

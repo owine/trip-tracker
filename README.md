@@ -97,6 +97,22 @@ document row references, once they're over an hour old. When restoring a
 backup, start the worker only after the database is restored: against an empty
 database, every stored file counts as unreferenced.
 
+To see what the job would delete, without deleting anything (this works while
+the worker is stopped):
+
+    docker compose run --rm trip-tracker-worker python -m trip_tracker.documents.sweep --dry-run
+
+It lists each orphaned file with its size and modification time, says whether a
+stored email still has the same PDF attached, and prints totals.
+
+As a safety net, the job skips its run and logs an error, deleting nothing, when:
+
+- the `documents` table is empty but there are stored files. If you really did
+  delete every document, remove the leftover files by hand.
+- it would delete more than 50% of the stored files. If the dry run looks
+  right, set `SWEEP_ALLOW_MASS_DELETE=1` on the worker, then unset it after
+  the next run.
+
 ### Reverse-proxy serving (recommended)
 
 By default, the FastAPI app streams downloads via `FileResponse`. For better
@@ -123,6 +139,7 @@ returns 404 — auth always goes through the FastAPI handler first.
 | `DOCUMENTS_DIR`              | `/data/documents`        | Filesystem root for content-addressed PDFs |
 | `MAX_UPLOAD_BYTES`           | `26214400` (25 MiB)      | Per-file size cap; 413 on exceed       |
 | `DOCUMENTS_X_ACCEL_PREFIX`   | unset                    | If set, emits `X-Accel-Redirect` for proxy serving |
+| `SWEEP_ALLOW_MASS_DELETE`    | `0`                      | Worker only. `1` lets the orphan sweep delete over 50% of files |
 
 ### Recovery
 
@@ -405,6 +422,7 @@ boots with only the env vars it actually needs. App needs both columns set.
 | `LLM_CONFIDENCE_FLOOR` | `0.7` | Below this → segments land in `/inbox` for review |
 | `DOCUMENTS_DIR` | `/data/documents` | Phase 5 storage path; container-internal |
 | `MAX_UPLOAD_BYTES` | `26214400` (25 MiB) | Upper bound for `/documents/upload` |
+| `SWEEP_ALLOW_MASS_DELETE` | `0` | Worker only. `1` lets the orphan sweep delete over 50% of stored files in one run |
 | `DOCUMENTS_X_ACCEL_PREFIX` | (unset) | Set to e.g. `/protected-files` when fronting with nginx X-Accel-Redirect |
 
 The worker uses `WorkerSettings` (a strict subset of `Settings`) and only
