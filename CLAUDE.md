@@ -201,6 +201,13 @@ commits to the nearest built one) to the semver tags + `latest`, verifies all
 tags resolve to that digest, and verifies ci.yml's cosign signature on it.
 Keep ci.yml's `type=sha,format=long` tag in sync with that lookup.
 
+`.github/workflows/zizmor.yml` is a verbatim copy of `owine/renovate-config`'s
+canonical file (see that README's "zizmor" section): GitHub Actions security
+lint, failing on medium+ findings, and a required check on `main`. Never give
+it `paths:`/`paths-ignore:` (a skipped required check blocks the PR forever),
+never set the action's `version:` input, and fix new findings from a zizmor
+bump in a PR to `main`, not on Renovate's branch.
+
 Two semgrep `p/python` supply-chain rules are `--exclude-rule`'d because the
 protections they check for live in the Renovate preset, not this repo. Don't
 "fix" them by adding uv `exclude-newer` or a local `minimumReleaseAge`.
