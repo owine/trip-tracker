@@ -62,9 +62,9 @@ def _apply_award_from_form(seg: Segment, form: dict[str, str]) -> dict[str, str]
     """Mutate seg.details based on award fields in form. Returns errors dict or None.
 
     NB: clear_award is checked unconditionally (not gated on `seg.details` having
-    an award) because update_segment overwrites seg.details with form-shaped details
-    BEFORE this helper runs. The checkbox's semantics are 'user wants no award here',
-    independent of transient internal state.
+    an award): the checkbox's semantics are 'user wants no award here'. On edit,
+    update_segment carries the stored award through (it isn't a form-owned key,
+    see FORM_DETAIL_KEYS), so blank award inputs really do leave it untouched.
     """
     if form.get("clear_award") == "1":
         seg.details = {k: v for k, v in (seg.details or {}).items() if k != "award"}
@@ -269,6 +269,21 @@ async def create_segment(
     return RedirectResponse(f"/trips/{trip.id}", status_code=303)
 
 
+# details keys each edit form owns: on edit these are replaced by the form's
+# values (a blank field removes its key); every other key — parser-captured
+# booking data (total_price, booking_time, operator, ...) and the award, which
+# _apply_award_from_form manages — is kept. Must match what _shape_payload
+# writes (enforced by tests/test_segment_edit_preserves_details.py).
+FORM_DETAIL_KEYS: dict[str, frozenset[str]] = {
+    "flight": frozenset({"notes", "flight_number", "seat"}),
+    "lodging": frozenset({"notes", "room_type"}),
+    "car": frozenset({"notes", "car_class"}),
+    "train": frozenset({"notes", "train_number", "seat"}),
+    "transfer": frozenset({"notes"}),
+    "activity": frozenset({"notes"}),
+}
+
+
 def _shape_payload(
     form: Any,
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, dict[str, Any]]:
@@ -444,7 +459,9 @@ async def update_segment(
     seg.end_tz = form.end_tz if end_at else None
     seg.start_location = start_loc
     seg.end_location = end_loc
-    seg.details = details
+    owned = FORM_DETAIL_KEYS[seg_type]
+    kept = {k: v for k, v in (seg.details or {}).items() if k not in owned}
+    seg.details = {**kept, **details}
 
     # Re-widen trip dates against the new segment timing.
     seg_start_date: date = start_at.date()
