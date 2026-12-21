@@ -124,3 +124,15 @@ async def test_modified_at_is_none_for_missing_file(storage: LocalFsStorage) -> 
 async def test_modified_at_rejects_path_traversal(storage: LocalFsStorage, bad: str) -> None:
     with pytest.raises(ValueError):
         await storage.modified_at(bad)
+
+
+@pytest.mark.asyncio
+async def test_list_files_skips_a_file_that_vanishes_mid_listing(
+    storage: LocalFsStorage, tmp_path: Path
+) -> None:
+    """A dangling symlink is listed by glob but fails stat, like a file deleted in between."""
+    link = tmp_path / GOOD_KEY
+    link.parent.mkdir()
+    link.symlink_to(tmp_path / "gone")
+
+    assert await storage.list_files() == {}
