@@ -136,3 +136,17 @@ async def test_list_files_skips_a_file_that_vanishes_mid_listing(
     link.symlink_to(tmp_path / "gone")
 
     assert await storage.list_files() == {}
+
+
+@pytest.mark.asyncio
+async def test_size_reports_bytes_or_none(storage: LocalFsStorage) -> None:
+    key = await storage.put("a" * 64, b"12345")
+    assert await storage.size(key) == 5
+    assert await storage.size(GOOD_KEY) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad", BAD_KEYS)
+async def test_size_rejects_path_traversal(storage: LocalFsStorage, bad: str) -> None:
+    with pytest.raises(ValueError):
+        await storage.size(bad)
