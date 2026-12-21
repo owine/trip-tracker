@@ -8,19 +8,19 @@ description = "Self-hosted itinerary aggregator (TripIt replacement)."
 readme = "README.md"
 requires-python = "==3.15.3"
 dependencies = [
-    "fastapi==0.168.1",
-    "uvicorn[standard]==0.57.0",
+    "fastapi==0.168.3",
+    "uvicorn[standard]==0.58.0",
     "jinja2==3.1.6",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
     "sqlalchemy[asyncio]==2.1.10",
     "asyncpg==0.32.0",
     "alembic==1.20.1",
-    "authlib==1.9.11",
+    "authlib==1.9.12",
     "httpx==0.29.0",
     "itsdangerous==2.2.0",
     "structlog==26.1.0",
-    "python-multipart==0.0.34",
+    "python-multipart==0.0.36",
     "anthropic==2.22.0",
     "redis==8.2.1",
     "extruct==0.18.0",
