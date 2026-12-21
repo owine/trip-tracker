@@ -1,7 +1,7 @@
 {# djlint:off #}
 {# Reusable award fields. Spec §6.5. Caller passes `existing_award` (dict|None). #}
 <details class="rounded border p-3 text-sm"
-         {% if existing_award %}open{% endif %}>
+         {% if existing_award or (errors and errors.award) %}open{% endif %}>
   <summary class="cursor-pointer font-medium">
     Booked with miles or points
     {% if existing_award %}(set){% endif %}
