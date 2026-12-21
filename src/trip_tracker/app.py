@@ -15,6 +15,8 @@ from trip_tracker import build_info
 from trip_tracker.auth.routes import router as auth_router
 from trip_tracker.config import Settings
 from trip_tracker.db import dispose_db, init_db
+from trip_tracker.documents.events import set_storage_for_events
+from trip_tracker.documents.storage import LocalFsStorage
 from trip_tracker.ingest.forwardemail import router as forwardemail_router
 from trip_tracker.ingest.webhook import router as ingest_router
 from trip_tracker.logging_setup import configure_logging
@@ -40,6 +42,9 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
     init_db(settings)
+    # Registers the Document after_delete listener (import side effect) and
+    # gives it the backend, so DELETE /documents/{id} removes the file too.
+    set_storage_for_events(LocalFsStorage(settings.documents_dir))
     app.state.meili = build_client(settings)
     try:
         await ensure_indexes_configured(app.state.meili)
