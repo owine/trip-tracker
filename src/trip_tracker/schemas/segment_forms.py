@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 import zoneinfo
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -45,6 +45,27 @@ class _SegmentBase(BaseModel):
     end_local: datetime | None = None
     end_tz: str | None = None
     notes: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _blank_optionals_to_none(cls, data: Any) -> Any:
+        """Browsers post "" for an untouched input rather than omitting it.
+
+        For optional fields (default None) a blank means "no value"; without
+        this, end_local="" fails datetime parsing and origin_iata="" fails
+        min_length. Required fields keep their blank and still fail.
+        """
+        if not isinstance(data, dict):
+            return data
+        optional = {
+            name
+            for name, field in cls.model_fields.items()
+            if not field.is_required() and field.default is None
+        }
+        return {
+            k: None if k in optional and isinstance(v, str) and not v.strip() else v
+            for k, v in data.items()
+        }
 
     @field_validator("start_tz")
     @classmethod
