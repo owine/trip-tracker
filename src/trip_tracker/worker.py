@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 import trip_tracker.parsers.vendors  # noqa: F401  # register all packs
 from trip_tracker.config import WorkerSettings
+from trip_tracker.documents.events import set_storage_for_events
 from trip_tracker.documents.extract import extract_document
 from trip_tracker.documents.persist import persist_pdf_attachments
 from trip_tracker.documents.storage import LocalFsStorage
@@ -389,6 +390,7 @@ async def startup(ctx: dict[str, Any]) -> None:
     ctx["engine"] = create_async_engine(str(s.database_url))
     ctx["meili"] = build_client(s)
     ctx["storage"] = LocalFsStorage(Path(s.documents_dir))
+    set_storage_for_events(ctx["storage"])
     ctx["redis"] = AsyncRedis.from_url(s.redis_url)  # NEW for Phase 7
 
 
