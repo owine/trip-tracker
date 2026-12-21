@@ -1,7 +1,11 @@
 {# djlint:off #}
 {# Reusable award fields. Spec §6.5. Caller passes `existing_award` (dict|None). #}
+{# On a re-render after a failed POST, `values` holds what the user typed (browsers
+   post every award input), which wins over the stored award. #}
+{% set submitted = values is defined and 'award_points_spent' in values %}
+{% macro award_value(name, stored) %}{{ values[name] if submitted else stored }}{% endmacro %}
 <details class="rounded border p-3 text-sm"
-         {% if existing_award or (errors and errors.award) %}open{% endif %}>
+         {% if existing_award or (errors and errors.award) or (submitted and (values.award_program or values.award_points_spent)) %}open{% endif %}>
   <summary class="cursor-pointer font-medium">
     Booked with miles or points
     {% if existing_award %}(set){% endif %}
@@ -13,7 +17,7 @@
              name="award_program"
              list="award-programs"
              maxlength="100"
-             value="{{ existing_award.program if existing_award else '' }}">
+             value="{{ award_value('award_program', existing_award.program if existing_award else '') }}">
       <datalist id="award-programs">
         <option value="Chase Ultimate Rewards">
         <option value="Amex Membership Rewards">
@@ -54,7 +58,7 @@
              name="award_points_spent"
              type="number"
              min="0"
-             value="{{ existing_award.points_spent if existing_award else '' }}">
+             value="{{ award_value('award_points_spent', existing_award.points_spent if existing_award else '') }}">
     </label>
     <label class="block text-sm">
       Cash co-pay (minor)
@@ -62,14 +66,14 @@
              name="award_cash_copay_minor"
              type="number"
              min="0"
-             value="{{ existing_award.cash_copay_minor if existing_award else '' }}">
+             value="{{ award_value('award_cash_copay_minor', existing_award.cash_copay_minor if existing_award else '') }}">
     </label>
     <label class="block text-sm">
       Co-pay currency
       <input class="mt-1 w-full rounded border p-2"
              name="award_cash_copay_currency"
              maxlength="3"
-             value="{{ existing_award.cash_copay_currency if existing_award else (user.home_currency or 'USD') }}">
+             value="{{ award_value('award_cash_copay_currency', existing_award.cash_copay_currency if existing_award else (user.home_currency or 'USD')) }}">
     </label>
     <label class="block text-sm">
       Cash equivalent (minor, optional)
@@ -77,7 +81,7 @@
              name="award_cash_equivalent_minor"
              type="number"
              min="0"
-             value="{{ existing_award.cash_equivalent_minor if existing_award else '' }}">
+             value="{{ award_value('award_cash_equivalent_minor', existing_award.cash_equivalent_minor if existing_award else '') }}">
       <span class="text-xs text-zinc-500">What this would have cost in cash. Used for "saved by points" totals.</span>
     </label>
     <label class="block text-sm">
@@ -85,11 +89,11 @@
       <input class="mt-1 w-full rounded border p-2"
              name="award_cash_equivalent_currency"
              maxlength="3"
-             value="{{ existing_award.cash_equivalent_currency if existing_award else (user.home_currency or 'USD') }}">
+             value="{{ award_value('award_cash_equivalent_currency', existing_award.cash_equivalent_currency if existing_award else (user.home_currency or 'USD')) }}">
     </label>
     {% if existing_award %}
       <label class="col-span-2 mt-2 text-sm text-red-600">
-        <input type="checkbox" name="clear_award" value="1">
+        <input type="checkbox" name="clear_award" value="1" {% if submitted and values.clear_award == '1' %}checked{% endif %}>
         Clear award metadata (delete the existing award fields)
       </label>
     {% endif %}
