@@ -408,6 +408,8 @@ async def update_segment(
     raw["trip_selector"] = TripSelector(existing_trip_id=trip.id, new_trip_title=None).model_dump()
     raw.pop("trip_selector_existing_trip_id", None)
     raw.pop("trip_selector_new_trip_title", None)
+    # Captured before seg.details is overwritten below, for error re-renders.
+    stored_award = (seg.details or {}).get("award")
 
     try:
         form = form_cls.model_validate(raw)
@@ -424,7 +426,7 @@ async def update_segment(
                 "type": seg_type,
                 "edit_segment_id": str(seg.id),
                 "edit_trip_id": str(trip_id),
-                "existing_award": (seg.details or {}).get("award"),
+                "existing_award": stored_award,
             },
             status_code=200,
         )
@@ -469,7 +471,7 @@ async def update_segment(
                     "type": seg_type,
                     "edit_segment_id": str(seg.id),
                     "edit_trip_id": str(trip_id),
-                    "existing_award": (seg.details or {}).get("award"),
+                    "existing_award": stored_award,
                 },
                 status_code=200,
             )
