@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from trip_tracker.app import create_app
 from trip_tracker.auth.session import SessionPayload, encode_session
 from trip_tracker.config import Settings
+from trip_tracker.models.document import Document
 from trip_tracker.models.forwarding_alias import ForwardingAlias
 from trip_tracker.models.raw_email import RawEmail
 from trip_tracker.models.segment import Segment
@@ -595,3 +596,90 @@ async def test_confirm_with_target_trip_preserves_other_trips_with_segments(
         await db_session.execute(select(Trip).where(Trip.id == trip_b.id))
     ).scalar_one_or_none()
     assert surviving_b is not None, "Trip B must survive because it still has seg2"
+
+
+# ---------------------------------------------------------------------------
+# Documents on the trip the segments leave
+# ---------------------------------------------------------------------------
+
+
+async def _make_document(
+    db: AsyncSession, *, user: User, trip: Trip, segment: Segment | None, sha: str
+) -> Document:
+    doc = Document(
+        owner_user_id=user.id,
+        trip_id=trip.id,
+        segment_id=segment.id if segment else None,
+        filename="ticket.pdf",
+        mime_type="application/pdf",
+        size_bytes=1,
+        sha256=sha * 64,
+        storage_key=f"{sha * 2}/{sha * 64}",
+    )
+    db.add(doc)
+    await db.flush()
+    return doc
+
+
+async def _two_trips(db: AsyncSession, user: User) -> tuple[Trip, Trip]:
+    """(target, the trip the parser created)"""
+    target = await _make_trip(
+        db, user=user, title="Target", start=datetime(2026, 5, 1), end=datetime(2026, 5, 10)
+    )
+    auto = await _make_trip(
+        db, user=user, title="Auto", start=datetime(2026, 6, 1), end=datetime(2026, 6, 5)
+    )
+    return target, auto
+
+
+@pytest.mark.asyncio
+async def test_confirm_moves_documents_linked_to_moved_segments(
+    db_session: AsyncSession, authenticated_client_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Otherwise deleting the emptied trip cascades them away."""
+    user = await _make_user(db_session)
+    raw = await _make_raw(db_session)
+    target, auto = await _two_trips(db_session, user)
+    seg = await _make_segment(db_session, user=user, trip=auto, raw=raw)
+    doc = await _make_document(db_session, user=user, trip=auto, segment=seg, sha="a")
+    await db_session.commit()
+
+    _mock_redis(monkeypatch)
+    sync = AsyncMock()
+    monkeypatch.setattr("trip_tracker.routes.inbox.enqueue_meili_sync", sync)
+    async with authenticated_client_factory(user) as c:
+        r = await c.post(f"/inbox/{raw.id}/confirm?target_trip={target.id}")
+    assert r.status_code == 303
+
+    rows = (await db_session.execute(select(Document.trip_id, Document.segment_id))).all()
+    assert [tuple(row) for row in rows] == [(target.id, seg.id)]
+    trips = (await db_session.execute(select(Trip.id))).scalars().all()
+    assert trips == [target.id], "the emptied trip is still cleaned up"
+    # The search index stores each document's trip and travelers.
+    synced = [(call.kwargs["entity"], call.kwargs["entity_id"]) for call in sync.await_args_list]
+    assert ("document", doc.id) in synced
+
+
+@pytest.mark.asyncio
+async def test_confirm_keeps_a_trip_that_still_has_documents(
+    db_session: AsyncSession, authenticated_client_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A document attached to the trip itself isn't part of the email, so it
+    stays, and so does its trip."""
+    user = await _make_user(db_session)
+    raw = await _make_raw(db_session)
+    target, auto = await _two_trips(db_session, user)
+    seg = await _make_segment(db_session, user=user, trip=auto, raw=raw)
+    await _make_document(db_session, user=user, trip=auto, segment=None, sha="b")
+    await db_session.commit()
+
+    _mock_redis(monkeypatch)
+    monkeypatch.setattr("trip_tracker.routes.inbox.enqueue_meili_sync", AsyncMock())
+    async with authenticated_client_factory(user) as c:
+        r = await c.post(f"/inbox/{raw.id}/confirm?target_trip={target.id}")
+    assert r.status_code == 303
+
+    await db_session.refresh(seg)
+    assert seg.trip_id == target.id
+    docs = (await db_session.execute(select(Document.trip_id))).scalars().all()
+    assert docs == [auto.id]
