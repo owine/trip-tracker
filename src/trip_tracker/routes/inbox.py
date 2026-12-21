@@ -184,8 +184,8 @@ async def _maybe_create_expense(
 
     # Idempotency: skip if an expense is already linked to this segment
     existing = (
-        await db.execute(select(Expense).where(Expense.segment_id == seg.id))
-    ).scalar_one_or_none()
+        await db.execute(select(Expense.id).where(Expense.segment_id == seg.id).limit(1))
+    ).first()
     if existing is not None:
         return
 
@@ -294,8 +294,16 @@ async def confirm(
         await db.execute(
             update(Segment).where(Segment.raw_email_id == raw_id).values(trip_id=target_trip)
         )
-        # Their documents go with them. Left behind, they'd be cascade-deleted
-        # with the emptied trip below.
+        # Their expenses and documents go with them. Left behind, they'd be
+        # cascade-deleted with the emptied trip below.
+        await db.execute(
+            update(Expense)
+            .where(
+                Expense.segment_id.in_(select(Segment.id).where(Segment.raw_email_id == raw_id)),
+                Expense.trip_id != target_trip,
+            )
+            .values(trip_id=target_trip)
+        )
         moved_document_ids = list(
             (
                 await db.execute(
@@ -337,7 +345,8 @@ async def confirm(
             target.updated_at = datetime.now(UTC)
 
         # Clean up trips that are now empty (had only segments from this raw_email).
-        # A trip that still has documents stays: they'd be deleted with it.
+        # A trip that still has documents or expenses stays: they'd be deleted
+        # with it.
         # Only delete if the trip is owned by this user (defensive). Capture
         # deleted IDs so we can enqueue meili removals after commit.
         for old_trip_id in old_trip_ids:
@@ -353,7 +362,10 @@ async def confirm(
                     select(Document.id).where(Document.trip_id == old_trip_id).limit(1)
                 )
             ).first() is not None
-            if remaining == 0 and not has_documents:
+            has_expenses = (
+                await db.execute(select(Expense.id).where(Expense.trip_id == old_trip_id).limit(1))
+            ).first() is not None
+            if remaining == 0 and not has_documents and not has_expenses:
                 old_trip = (
                     await db.execute(
                         select(Trip).where(
