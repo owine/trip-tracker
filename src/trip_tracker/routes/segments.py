@@ -230,7 +230,8 @@ async def create_segment(
         start_at=start_at,
         start_tz=form.start_tz,
         end_at=end_at,
-        end_tz=form.end_tz,
+        # The end <select> always posts a tz; keep it only alongside an end time.
+        end_tz=form.end_tz if end_at else None,
         start_location=start_loc,
         end_location=end_loc,
         details=details,
@@ -436,7 +437,7 @@ async def update_segment(
     seg.start_at = start_at
     seg.start_tz = form.start_tz
     seg.end_at = end_at
-    seg.end_tz = form.end_tz
+    seg.end_tz = form.end_tz if end_at else None
     seg.start_location = start_loc
     seg.end_location = end_loc
     seg.details = details
