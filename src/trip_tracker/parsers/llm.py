@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 HAIKU_CONFIDENCE_CEILING = 0.85
 
-# Stored as segments.parse_source, and the worker matches on it to record spend.
+# Stored as segments.parse_source.
 # Older rows keep the label of the model that parsed them.
 LLM_SOURCE = "llm:haiku-5-5"
 
@@ -151,16 +151,25 @@ async def parse_with_llm(client: LLMClient, msg: EmailMessage, *, hint: str | No
             output_tokens=out_tok,
         )
 
-    raw_conf = float(tool_input.get("confidence", 0.0))
-    confidence = min(raw_conf, HAIKU_CONFIDENCE_CEILING)
-    segments = [SegmentDraft.model_validate(s) for s in tool_input.get("segments", [])]
+    try:
+        raw_conf = float(tool_input.get("confidence", 0.0))
+        result = ParseResult(
+            segments=[SegmentDraft.model_validate(s) for s in tool_input.get("segments", [])],
+            confidence=min(raw_conf, HAIKU_CONFIDENCE_CEILING),
+            source=LLM_SOURCE,
+        )
+    except (TypeError, ValueError) as exc:  # pydantic's ValidationError is a ValueError
+        # Return rather than raise, so the caller still records what the call cost.
+        logger.warning("llm returned malformed segments: %s", exc)
+        result = ParseResult(
+            segments=[],
+            confidence=0.0,
+            source=LLM_SOURCE,
+            warnings=["model returned malformed segments"],
+        )
 
     return LLMOutcome(
-        result=ParseResult(
-            segments=segments,
-            confidence=confidence,
-            source=LLM_SOURCE,
-        ),
+        result=result,
         input_tokens=in_tok,
         output_tokens=out_tok,
     )

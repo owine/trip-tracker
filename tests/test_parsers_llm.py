@@ -210,3 +210,22 @@ def test_tool_schema_names_the_location_keys_the_app_reads() -> None:
     for side in ("start_location", "end_location"):
         keys = segment["properties"][side]["properties"].keys()
         assert {"iata", "city", "country", "name", "address"} <= keys
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "tool_input",
+    [
+        {"segments": [{"type": "flight"}], "confidence": 0.8},  # required fields missing
+        {"segments": [], "confidence": None},
+    ],
+)
+async def test_malformed_output_still_reports_tokens(tool_input: dict) -> None:
+    """The call was billed even though its output is unusable."""
+    client = MagicMock(spec=LLMClient)
+    client.call = AsyncMock(return_value=_fake_response(tool_input=tool_input))
+    outcome = await parse_with_llm(client, _msg(), hint=None)
+    assert outcome.result.segments == []
+    assert outcome.result.confidence == 0.0
+    assert outcome.result.warnings == ["model returned malformed segments"]
+    assert (outcome.input_tokens, outcome.output_tokens) == (100, 50)

@@ -13,6 +13,7 @@ import secrets
 import time
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -129,6 +130,9 @@ async def test_parse_raw_email_writes_segment(
             confidence=0.9,
             source="rules:test",
         ),
+        # The LLM ran too, but the vendor result won.
+        llm_input_tokens=1000,
+        llm_output_tokens=200,
     )
 
     fake_dispatch = AsyncMock(return_value=fake_outcome)
@@ -142,6 +146,8 @@ async def test_parse_raw_email_writes_segment(
 
     await engine.dispose()
     await db_session.refresh(raw)
+    budget = (await db_session.execute(select(LlmBudget))).scalar_one()
+    assert (budget.request_count, budget.cost_cents) == (1, Decimal("0.02"))
     assert raw.parse_status == "parsed"
 
 
@@ -423,9 +429,9 @@ async def test_parse_raw_email_low_confidence_marks_review(
     await engine.dispose()
     await db_session.refresh(raw)
     assert raw.parse_status == "review"
-    # The worker recognises an LLM result by its source label and records the spend.
+    # 1000 in + 200 out at $0.10 / $0.50 per Mtok.
     budget = (await db_session.execute(select(LlmBudget))).scalar_one()
-    assert (budget.request_count, budget.cost_cents) == (1, 1)
+    assert (budget.request_count, budget.cost_cents) == (1, Decimal("0.02"))
 
 
 @pytest.mark.asyncio
