@@ -3,8 +3,10 @@ check, access control, create + dedup redirects."""
 
 from __future__ import annotations
 
+import hashlib
 import io
 from datetime import UTC, date, datetime
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import select
@@ -148,3 +150,46 @@ async def test_upload_to_segment_requires_traveler_membership(
         )
     assert r.status_code == 404
     assert await _all_docs(db_session) == []
+
+
+async def _own_unattached(db: AsyncSession, user: User, status: str) -> Document:
+    """The user's copy of PDF_BODY as an email that matched no trip leaves it."""
+    sha = hashlib.sha256(PDF_BODY).hexdigest()
+    doc = Document(
+        owner_user_id=user.id,
+        filename="Electronic_ticket.pdf",
+        mime_type="application/pdf",
+        size_bytes=len(PDF_BODY),
+        sha256=sha,
+        storage_key=f"{sha[:2]}/{sha}",
+        extract_status=status,
+    )
+    db.add(doc)
+    await db.commit()
+    return doc
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("has_trip", [False, True])
+async def test_upload_to_segment_attaches_an_owned_document_only_if_it_has_no_trip(
+    db_session: AsyncSession,
+    authenticated_client_factory,
+    monkeypatch: pytest.MonkeyPatch,
+    has_trip: bool,
+) -> None:
+    sync = AsyncMock()
+    monkeypatch.setattr("trip_tracker.routes.documents.enqueue_meili_sync", sync)
+    u, t, s = await _seed(db_session)
+    doc = await _own_unattached(db_session, u, "extracted")
+    if has_trip:
+        doc.trip_id = t.id
+        await db_session.commit()
+    async with authenticated_client_factory(u) as client:
+        r = await client.post(
+            f"/segments/{s.id}/documents",
+            files={"file": ("a.pdf", io.BytesIO(PDF_BODY), "application/pdf")},
+        )
+    assert r.status_code == 303
+    rows = (await db_session.execute(select(Document.trip_id, Document.segment_id))).all()
+    assert [tuple(row) for row in rows] == [(t.id, None if has_trip else s.id)]
+    assert sync.await_count == (0 if has_trip else 1)

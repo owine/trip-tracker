@@ -73,6 +73,16 @@ def test_match_by_unique_date_compact() -> None:
     assert match_attachment_to_segment("boarding_20260601.pdf", [s]) == s.id
 
 
+@pytest.mark.parametrize("filename", ["ticket-98765432.pdf", "ref_2026-13-45.pdf"])
+def test_digits_that_are_not_a_date_do_not_match(filename: str) -> None:
+    assert match_attachment_to_segment(filename, [_seg()]) is None
+
+
+def test_real_date_is_found_after_digits_that_are_not_one() -> None:
+    s = _seg()
+    assert match_attachment_to_segment("ticket-98765432-20260601.pdf", [s]) == s.id
+
+
 def test_no_match_returns_none() -> None:
     s = _seg(conf="ABC123", fnum="AF999")
     assert match_attachment_to_segment("random.pdf", [s]) is None
@@ -263,3 +273,89 @@ async def test_autolink_no_op_when_no_segments(
     await db_session.refresh(d)
     assert d.segment_id is None
     assert d.trip_id is None
+
+
+# ─── No filename match: fall back to the email's trip ────────────────
+
+
+async def _second_segment(db: AsyncSession, first: Segment, *, same_trip: bool) -> None:
+    trip_id = first.trip_id
+    if not same_trip:
+        trip = Trip(
+            title="Other",
+            start_date=date(2026, 7, 1),
+            end_date=date(2026, 7, 2),
+            created_by=first.owner_user_id,
+        )
+        db.add(trip)
+        await db.flush()
+        trip_id = trip.id
+    db.add(
+        Segment(
+            trip_id=trip_id,
+            owner_user_id=first.owner_user_id,
+            type="flight",
+            status="confirmed",
+            start_at=datetime(2026, 7, 1, 13, tzinfo=UTC),
+            start_tz="UTC",
+            parse_source="manual",
+            parse_confidence=1.0,
+            raw_email_id=first.raw_email_id,
+        )
+    )
+    await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_autolink_falls_back_to_the_emails_only_trip(db_session: AsyncSession) -> None:
+    _, t, re_, s, d = await _seed_email_seg_doc(db_session, doc_filename="Electronic_ticket.pdf")
+    await _second_segment(db_session, s, same_trip=True)
+    await autolink_pending_for_email(db_session, raw_email_id=re_.id)
+    await db_session.refresh(d)
+    assert (d.trip_id, d.segment_id) == (t.id, None)
+
+
+@pytest.mark.asyncio
+async def test_autolink_does_not_guess_between_trips(db_session: AsyncSession) -> None:
+    _, _, re_, s, d = await _seed_email_seg_doc(db_session, doc_filename="Electronic_ticket.pdf")
+    await _second_segment(db_session, s, same_trip=False)
+    await autolink_pending_for_email(db_session, raw_email_id=re_.id)
+    await db_session.refresh(d)
+    assert (d.trip_id, d.segment_id) == (None, None)
+
+
+@pytest.mark.asyncio
+async def test_autolink_fallback_keeps_a_trip_the_document_already_has(
+    db_session: AsyncSession,
+) -> None:
+    _, _, re_, s, d = await _seed_email_seg_doc(db_session, doc_filename="Electronic_ticket.pdf")
+    other = Trip(
+        title="Uploaded here",
+        start_date=date(2026, 7, 1),
+        end_date=date(2026, 7, 2),
+        created_by=s.owner_user_id,
+    )
+    db_session.add(other)
+    await db_session.flush()
+    d.trip_id = other.id
+    await db_session.commit()
+    assert await autolink_pending_for_email(db_session, raw_email_id=re_.id) == []
+    await db_session.refresh(d)
+    assert d.trip_id == other.id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("filename", ["Electronic_ticket.pdf", "ticket_K8YH3M.pdf"])
+@pytest.mark.parametrize("status", ["pending", "extracted"])
+async def test_autolink_returns_changed_documents_that_need_reindexing(
+    db_session: AsyncSession, filename: str, status: str
+) -> None:
+    """A pending document is indexed when its extraction finishes."""
+    _, _, re_, _, d = await _seed_email_seg_doc(
+        db_session, doc_filename=filename, seg_conf="K8YH3M"
+    )
+    d.extract_status = status
+    await db_session.commit()
+    changed = await autolink_pending_for_email(db_session, raw_email_id=re_.id)
+    assert changed == ([d.id] if status == "extracted" else [])
+    assert await autolink_pending_for_email(db_session, raw_email_id=re_.id) == []

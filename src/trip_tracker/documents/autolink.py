@@ -13,8 +13,21 @@ from sqlalchemy import select
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
+    from trip_tracker.models.segment import Segment
+
 _DATE_DASH = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 _DATE_COMPACT = re.compile(r"(\d{4})(\d{2})(\d{2})")
+
+
+def _first_date(filename: str) -> date | None:
+    """The first real date in the filename. Ticket numbers match the patterns too."""
+    for pattern in (_DATE_DASH, _DATE_COMPACT):
+        for m in pattern.finditer(filename):
+            try:
+                return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            except ValueError:
+                continue
+    return None
 
 
 def match_attachment_to_segment(
@@ -53,12 +66,7 @@ def match_attachment_to_segment(
                     return cast(uuid.UUID, getattr(s, "id"))  # noqa: B009
 
     # Rule 3: unique date
-    target: date | None = None
-    m = _DATE_DASH.search(filename)
-    if m is None:
-        m = _DATE_COMPACT.search(filename)
-    if m is not None:
-        target = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    target = _first_date(filename)
     if target is None:
         return None
 
@@ -72,14 +80,25 @@ def match_attachment_to_segment(
     return None
 
 
+def only_trip(segments: Sequence[Segment]) -> uuid.UUID | None:
+    """The trip all the segments are on, or None if there isn't exactly one."""
+    trip_ids = {s.trip_id for s in segments}
+    return trip_ids.pop() if len(trip_ids) == 1 else None
+
+
 async def autolink_pending_for_email(
     db: AsyncSession,
     *,
     raw_email_id: uuid.UUID,
-) -> None:
+) -> list[uuid.UUID]:
     """For each Document with raw_email_id=:rid AND segment_id IS NULL,
     look up that email's segments and run match_attachment_to_segment.
-    Update the doc with segment_id + trip_id when matched.
+    Update the doc with segment_id + trip_id when matched. Without a match, a
+    doc that has no trip gets the one trip all the segments are on, if any, so
+    that it shows up on a trip page. A later email can still match a segment.
+
+    Returns the changed docs whose search entry is now out of date. Extraction
+    indexes the ones still pending.
 
     Manual links (set via /documents/{id}/link) are preserved by the
     `segment_id IS NULL` filter — the heuristic skips already-linked docs.
@@ -101,7 +120,7 @@ async def autolink_pending_for_email(
         .all()
     )
     if not docs:
-        return
+        return []
 
     segs = (
         (await db.execute(select(Segment).where(Segment.raw_email_id == raw_email_id)))
@@ -109,13 +128,20 @@ async def autolink_pending_for_email(
         .all()
     )
     if not segs:
-        return
+        return []
 
+    trip_id = only_trip(segs)
+    to_index: list[uuid.UUID] = []
     for doc in docs:
         match_id = match_attachment_to_segment(doc.filename, segs)
-        if match_id is None:
+        if match_id is not None:
+            doc.segment_id = match_id
+            doc.trip_id = next(s.trip_id for s in segs if s.id == match_id)
+        elif doc.trip_id is None and trip_id is not None:
+            doc.trip_id = trip_id
+        else:
             continue
-        seg = next(s for s in segs if s.id == match_id)
-        doc.segment_id = match_id
-        doc.trip_id = seg.trip_id
+        if doc.extract_status != "pending":
+            to_index.append(doc.id)
     await db.commit()
+    return to_index
