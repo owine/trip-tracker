@@ -55,7 +55,15 @@ EXTRACT_SEGMENTS_TOOL: dict[str, Any] = {
                             "enum": ["confirmed", "tentative", "cancelled"],
                         },
                         "confirmation_number": {"type": ["string", "null"]},
-                        "provider": {"type": ["string", "null"]},
+                        "provider": {
+                            "type": ["string", "null"],
+                            "description": (
+                                "Name of the company running the service, e.g. 'Air France', "
+                                "'Hertz' or the hotel's name, not the site it was booked "
+                                "through. Never an email address or web domain; null if the "
+                                "email doesn't name the company."
+                            ),
+                        },
                         "start_at": {
                             "type": "string",
                             "description": "ISO 8601 datetime with timezone offset",
@@ -121,10 +129,9 @@ Rules:
 - If you can't determine a timezone, use the airport's tz for flights or the city's
   tz for lodging. Default to UTC only as a last resort.
 - For type='lodging', start_at = check-in, end_at = check-out.
-- Marketing emails, receipts (non-itinerary), and confirmations of past travel:
-  return segments=[] with confidence ≥0.85.
-- Cap your self-rated confidence at 0.85 even when very sure — vendor-specific
-  rules will override your output if they later cover this sender.
+- Marketing emails and receipts with no itinerary: return segments=[] with
+  confidence ≥0.85.
+- Extract an itinerary even if its travel dates have passed.
 
 Pricing (when present, populate the segment's `details` object):
 - `details.total_price` — number, the total amount the user actually paid for
