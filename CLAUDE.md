@@ -194,9 +194,10 @@ handlers that must distinguish 410 from 404 — never use it on mutations).
 
 ## CI
 
-`.github/workflows/ci.yml`: `lint`, `typecheck`, `test`, `security-python`
+`.github/workflows/ci.yml`: `lint`, `typecheck`, `security-python`
 (pip-audit; Bandit's checks run as Ruff `S` in `lint`), `security-secrets` (gitleaks), `security-semgrep` all
-gate `docker-build`. amd64 and arm64 each build on a native runner
+gate `docker-build`. `test` runs alongside the build and gates
+`manifest-merge` instead, so untested code is never tagged or signed. amd64 and arm64 each build on a native runner
 (`ubuntu-26.04` / `ubuntu-26.04-arm`, no QEMU), on PRs and main alike. PRs
 build with `push=false` and skip entirely for doc-only changes (paths-filter);
 pushes to main push both by digest, merge a multi-arch manifest, cosign-sign
