@@ -155,7 +155,11 @@ jobs:
       - name: pip-audit
         # Skip our own editable trip-tracker dist (not on PyPI). No --strict so
         # pip-audit doesn't count the skip as an error.
-        run: uv run pip-audit --skip-editable
+        #
+        # CVE-2026-137940: Pillow's ImageMath can crash on a crafted image. No
+        # fixed release exists, and nothing here uses ImageMath (Pillow is only
+        # a pdfplumber dependency). Remove once a fixed Pillow is locked.
+        run: uv run pip-audit --skip-editable --ignore-vuln CVE-2026-137940
 
   security-secrets:
     runs-on: ubuntu-26.04
