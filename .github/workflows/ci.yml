@@ -244,15 +244,15 @@ jobs:
   #   instead of on main. Gated by paths-filter so docs/test-only PRs skip
   #   the build entirely.
   #
-  # Gated on ALL code-quality + security jobs so a failing lint, typecheck,
-  # test, or security scan blocks image push.
+  # Gated on lint, typecheck and the security scans, but not on `test`: the
+  # build runs alongside it to save time. On main this pushes untagged digests
+  # only; manifest-merge waits for `test` before tagging or signing anything.
   docker-build-matrix:
-    needs: [lint, typecheck, test, security-python, security-secrets, security-semgrep, detect-changes]
+    needs: [lint, typecheck, security-python, security-secrets, security-semgrep, detect-changes]
     if: |
       !cancelled() &&
       needs.lint.result == 'success' &&
       needs.typecheck.result == 'success' &&
-      needs.test.result == 'success' &&
       needs.security-python.result == 'success' &&
       needs.security-secrets.result == 'success' &&
       needs.security-semgrep.result == 'success' &&
@@ -365,10 +365,12 @@ jobs:
           esac
 
   # Merge per-arch digests into a multi-arch manifest list and sign it.
-  # Only runs on main push (depends on docker-build-matrix which is also gated).
+  # Only runs on main push. Needs `test` directly because docker-build-matrix
+  # doesn't wait for it: without this, a commit with failing tests would get
+  # `:main` and `:sha-<long>` tags.
   manifest-merge:
     if: github.event_name == 'push'
-    needs: docker-build-matrix
+    needs: [docker-build-matrix, test]
     runs-on: ubuntu-26.04
     permissions:
       packages: write  # push manifest list + cosign signature
