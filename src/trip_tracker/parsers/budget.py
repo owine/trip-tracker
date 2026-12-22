@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -17,20 +18,14 @@ _HAIKU_CENTS_PER_MTOK = (10, 50)
 _HAIKU_LONG_PROMPT_CENTS_PER_MTOK = (50, 250)
 
 
-def cost_cents_for_usage(*, input_tokens: int, output_tokens: int) -> int:
-    """Round-up cents cost for a Haiku call.
-
-    Returns 0 only when both counts are 0; any nonzero usage rounds up to ≥1 cent.
-    """
-    if input_tokens == 0 and output_tokens == 0:
-        return 0
+def cost_cents_for_usage(*, input_tokens: int, output_tokens: int) -> Decimal:
+    """Exact cost of a Haiku call in US cents, usually a fraction of one."""
     input_rate, output_rate = (
         _HAIKU_LONG_PROMPT_CENTS_PER_MTOK
         if input_tokens > _LONG_PROMPT_TOKENS
         else _HAIKU_CENTS_PER_MTOK
     )
-    # Integer ceiling division: float math can round an exact cent up to the next.
-    return -(-(input_tokens * input_rate + output_tokens * output_rate) // 1_000_000)
+    return Decimal(input_tokens * input_rate + output_tokens * output_rate) / 1_000_000
 
 
 async def is_over_budget(db: AsyncSession, *, cap_cents: int) -> bool:
@@ -41,7 +36,7 @@ async def is_over_budget(db: AsyncSession, *, cap_cents: int) -> bool:
     return (row or 0) >= cap_cents
 
 
-async def record_usage(db: AsyncSession, *, cost_cents: int) -> None:
+async def record_usage(db: AsyncSession, *, cost_cents: Decimal) -> None:
     """Upsert today's row: cost_cents += delta, request_count += 1."""
     today = datetime.now(tz=UTC).date()
     stmt = (
