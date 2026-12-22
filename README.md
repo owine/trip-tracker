@@ -343,12 +343,19 @@ If **every** draft matches, nothing is persisted and the email lands in the
 Duplicates bucket. If only some match, the fresh ones are saved and the email
 goes to Review so you can see what was skipped.
 
-**Exchanged tickets.** A draft with the same type, booking code and departure as
-a saved segment may be a newer version of it, even if the provider is named
-differently. If the seat numbers match, it's a duplicate. If they differ, or if
-there are none to compare and no rule above matches, it's saved and the email
-goes to Review, where you can replace the old segment. An exchange to a
-different departure isn't detected.
+**Exchanged tickets.** A draft with the same type and booking code as a saved
+segment may be a newer version of it, even if the provider is named differently:
+
+- **Same departure:** if the seat numbers match, it's a duplicate. If they
+  differ, or if there are none to compare and no rule above matches, it may be an
+  exchange. For lodging, the check-in date is what counts.
+- **Another departure on the same route**, or on a route that can't be compared:
+  it may be an exchange. Airports of the same city count as the same place.
+- **Another route:** it's another leg, and is saved as usual.
+
+A possible exchange is saved and the email goes to Review, where you can replace
+the old segment. The new one then joins the old one's trip. Sending a replaced
+ticket again counts as a duplicate.
 
 ### /inbox
 
