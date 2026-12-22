@@ -611,6 +611,9 @@ strategies in priority order:
 2. **Vendor rule packs** — Air France, American, United, Fairmont, Avis, National,
    Amtrak, SNCF, Uber, Blacklane. Each pack matches by `From:` header. Confidence
    ~0.9 on a successful match.
+   Emails print local times, so the timezone is worked out from the airport,
+   station or city. If that fails, the LLM is tried next, and an email that is
+   still unclear goes to `/inbox`.
 3. **Anthropic Haiku 5.5** — fallback for unknown senders. Tool-use schema mirrors
    the `SegmentDraft` shape. Self-rated confidence clamped at 0.85 so vendor packs
    added later naturally override the cached Haiku result.

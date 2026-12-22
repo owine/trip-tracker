@@ -6,7 +6,6 @@ import re
 from datetime import datetime
 from email.message import EmailMessage
 from typing import ClassVar
-from zoneinfo import ZoneInfo
 
 from trip_tracker.parsers._email_text import extract_text
 from trip_tracker.parsers.base import ParseResult, SegmentDraft, VendorParser
@@ -38,7 +37,7 @@ class AmericanParser(VendorParser):
 
         y, m, d = (int(g) for g in date_m.groups())
         hh, mm = (int(g) for g in time_m.groups())
-        start_at = datetime(y, m, d, hh, mm, tzinfo=ZoneInfo("UTC"))
+        start_at = datetime(y, m, d, hh, mm)
 
         seg = SegmentDraft(
             type="flight",

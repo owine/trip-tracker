@@ -6,7 +6,6 @@ import re
 from datetime import datetime
 from email.message import EmailMessage
 from typing import ClassVar
-from zoneinfo import ZoneInfo
 
 from trip_tracker.parsers._email_text import extract_text
 from trip_tracker.parsers.base import ParseResult, SegmentDraft, VendorParser
@@ -34,8 +33,8 @@ class FairmontParser(VendorParser):
         if not (ci and co and name):
             return ParseResult(segments=[], confidence=0.0, source="rules:fairmont")
 
-        ci_dt = datetime.fromisoformat(ci.group(1)).replace(hour=15, tzinfo=ZoneInfo("UTC"))
-        co_dt = datetime.fromisoformat(co.group(1)).replace(hour=11, tzinfo=ZoneInfo("UTC"))
+        ci_dt = datetime.fromisoformat(ci.group(1)).replace(hour=15)
+        co_dt = datetime.fromisoformat(co.group(1)).replace(hour=11)
 
         seg = SegmentDraft(
             type="lodging",

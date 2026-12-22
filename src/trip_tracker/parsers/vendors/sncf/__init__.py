@@ -6,7 +6,6 @@ import re
 from datetime import datetime
 from email.message import EmailMessage
 from typing import ClassVar
-from zoneinfo import ZoneInfo
 
 from trip_tracker.parsers._email_text import extract_text
 from trip_tracker.parsers.base import ParseResult, SegmentDraft, VendorParser
@@ -52,8 +51,8 @@ class SncfParser(VendorParser):
             type="train",
             confirmation_number=conf.group(1) if conf else None,
             provider="SNCF",
-            start_at=datetime(y, m, d, hh, mm, tzinfo=ZoneInfo("UTC")),
-            start_tz="UTC",
+            start_at=datetime(y, m, d, hh, mm),
+            start_tz="Europe/Paris",  # also right for its trains abroad
             start_location={"name": stations.group(1).strip()},
             end_location={"name": stations.group(2).strip()},
             details={"train_number": train.group(1) if train else None},

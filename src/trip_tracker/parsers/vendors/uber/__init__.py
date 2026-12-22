@@ -6,7 +6,6 @@ import re
 from datetime import datetime
 from email.message import EmailMessage
 from typing import ClassVar
-from zoneinfo import ZoneInfo
 
 from trip_tracker.parsers._email_text import extract_text
 from trip_tracker.parsers.base import ParseResult, SegmentDraft, VendorParser
@@ -32,7 +31,7 @@ class UberParser(VendorParser):
             return ParseResult(segments=[], confidence=0.0, source="rules:uber")
 
         date_str, time_str = dt.groups()
-        d = datetime.fromisoformat(f"{date_str}T{time_str}").replace(tzinfo=ZoneInfo("UTC"))
+        d = datetime.fromisoformat(f"{date_str}T{time_str}")
 
         seg = SegmentDraft(
             type="transfer",

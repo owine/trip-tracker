@@ -18,7 +18,11 @@ SegmentType = Literal["flight", "lodging", "car", "train", "transfer", "activity
 
 
 class SegmentDraft(BaseModel):
-    """Pydantic mirror of the Segment ORM shape, no DB columns."""
+    """Pydantic mirror of the Segment ORM shape, no DB columns.
+
+    A local time whose zone the parser doesn't know is a naive datetime with
+    the zone "UTC". `resolve_timezones` works the zone out before it's saved.
+    """
 
     type: SegmentType
     status: Literal["confirmed", "tentative", "cancelled"] = "confirmed"

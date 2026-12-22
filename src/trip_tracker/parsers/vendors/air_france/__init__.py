@@ -6,7 +6,6 @@ import re
 from datetime import datetime
 from email.message import EmailMessage
 from typing import ClassVar
-from zoneinfo import ZoneInfo
 
 from trip_tracker.parsers._email_text import extract_text
 from trip_tracker.parsers.base import ParseResult, SegmentDraft, VendorParser
@@ -50,7 +49,7 @@ class AirFranceParser(VendorParser):
         flight_no = f"{flight_match.group(1)}{flight_match.group(2)}"
         origin, dest = iata_match.group(1), iata_match.group(2)
         y, m, d, hh, mm = dt_matches[0]
-        start_at = datetime(int(y), int(m), int(d), int(hh), int(mm), tzinfo=ZoneInfo("UTC"))
+        start_at = datetime(int(y), int(m), int(d), int(hh), int(mm))
 
         seg = SegmentDraft(
             type="flight",
