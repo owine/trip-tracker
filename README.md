@@ -599,7 +599,8 @@ auto-title `"{primary_destination} {month year}"`.
 
 ### Daily LLM budget
 
-Set `LLM_DAILY_BUDGET_CENTS` (default 100 = $1/day). When exceeded, RawEmails
+Set `LLM_DAILY_BUDGET_CENTS` (default 100 = $1/day). Every LLM call counts at its
+actual cost, including calls whose result isn't used. When exceeded, RawEmails
 skip the Haiku step and route to `parse_status='review'` for manual handling.
 
 ### Recovering after deploy
