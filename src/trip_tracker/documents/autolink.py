@@ -17,6 +17,17 @@ _DATE_DASH = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 _DATE_COMPACT = re.compile(r"(\d{4})(\d{2})(\d{2})")
 
 
+def _first_date(filename: str) -> date | None:
+    """The first real date in the filename. Ticket numbers match the patterns too."""
+    for pattern in (_DATE_DASH, _DATE_COMPACT):
+        for m in pattern.finditer(filename):
+            try:
+                return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            except ValueError:
+                continue
+    return None
+
+
 def match_attachment_to_segment(
     filename: str,
     segments: Sequence[object],
@@ -53,12 +64,7 @@ def match_attachment_to_segment(
                     return cast(uuid.UUID, getattr(s, "id"))  # noqa: B009
 
     # Rule 3: unique date
-    target: date | None = None
-    m = _DATE_DASH.search(filename)
-    if m is None:
-        m = _DATE_COMPACT.search(filename)
-    if m is not None:
-        target = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    target = _first_date(filename)
     if target is None:
         return None
 

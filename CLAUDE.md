@@ -56,6 +56,7 @@ Admin CLI subcommands (run inside the app container in prod):
 python -m trip_tracker parse_pending [--max-emails=N] [--dry-run]  # re-enqueue stuck RawEmails
 python -m trip_tracker reindex [--batch-size=N] [--dry-run]        # rebuild all 3 Meili indexes
 python -m trip_tracker.documents.sweep --dry-run                   # preview the hourly orphan-file sweep
+python -m trip_tracker.documents.backfill [--dry-run]              # save PDFs missed in already-parsed emails
 ```
 
 Migrations: `uv run alembic revision --autogenerate -m "..."` then review. The

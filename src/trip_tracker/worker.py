@@ -21,7 +21,7 @@ from typing import Any
 import sentry_sdk
 from redis.asyncio import Redis as AsyncRedis
 from saq import CronJob, Queue
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 import trip_tracker.parsers.vendors  # noqa: F401  # register all packs
@@ -30,7 +30,7 @@ from trip_tracker.documents.extract import extract_document
 from trip_tracker.documents.persist import persist_pdf_attachments
 from trip_tracker.documents.storage import LocalFsStorage
 from trip_tracker.documents.sweep import sweep_orphan_files
-from trip_tracker.models.forwarding_alias import ForwardingAlias
+from trip_tracker.ingest.aliases import find_alias
 from trip_tracker.models.raw_email import RawEmail
 from trip_tracker.models.segment import Segment
 from trip_tracker.models.trip import Trip
@@ -124,12 +124,7 @@ async def _parse_raw_email(
             return
         scope.set_tag("message_id_sha256", message_id_hash(raw.message_id))
 
-        local_part = raw.to_address.split("@", 1)[0].lower()
-        owner = (
-            await db.execute(
-                select(ForwardingAlias).where(ForwardingAlias.local_part == local_part)
-            )
-        ).scalar_one_or_none()
+        owner = await find_alias(db, raw.to_address)
         if owner is None:
             logger.info("no alias for %s — marking no_segments", raw.to_address)
             raw.parse_status = "no_segments"

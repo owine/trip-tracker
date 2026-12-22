@@ -76,6 +76,27 @@ manually from a trip / segment page, or by forwarding an email with a PDF
 attached. Documents are auto-linked to a matching segment when the filename
 contains a confirmation number, flight/train number, or unique date.
 
+PDFs are found anywhere in the email, including ones marked inline (Apple Mail
+does this) and ones inside an email forwarded as an attachment.
+
+### Backfilling missed PDFs
+
+Releases before this command existed missed PDFs nested inside forwarded
+emails. To save them from the emails that are already stored, preview first,
+then run it for real:
+
+    docker compose run --rm trip-tracker-worker python -m trip_tracker.documents.backfill --dry-run
+    docker compose run --rm trip-tracker-worker python -m trip_tracker.documents.backfill
+
+It saves each missing PDF, links it to that email's existing segments by the
+same filename rules, and queues text extraction. It doesn't parse the emails
+again, so there are no LLM calls and trips, segments and expenses don't change.
+Emails with no matching forwarding alias are skipped and listed.
+
+It's safe to run again: documents that are already saved stay as they are, and
+ones you unlinked stay unlinked. But a document you **deleted** comes back if its
+email is still stored.
+
 ### Search
 
 Documents land in Meilisearch's third index (`documents`) after async text

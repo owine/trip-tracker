@@ -73,6 +73,16 @@ def test_match_by_unique_date_compact() -> None:
     assert match_attachment_to_segment("boarding_20260601.pdf", [s]) == s.id
 
 
+@pytest.mark.parametrize("filename", ["ticket-98765432.pdf", "ref_2026-13-45.pdf"])
+def test_digits_that_are_not_a_date_do_not_match(filename: str) -> None:
+    assert match_attachment_to_segment(filename, [_seg()]) is None
+
+
+def test_real_date_is_found_after_digits_that_are_not_one() -> None:
+    s = _seg()
+    assert match_attachment_to_segment("ticket-98765432-20260601.pdf", [s]) == s.id
+
+
 def test_no_match_returns_none() -> None:
     s = _seg(conf="ABC123", fnum="AF999")
     assert match_attachment_to_segment("random.pdf", [s]) is None

@@ -14,13 +14,14 @@ import time
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tests.forwarded_mail import apple_mail_forward
 from trip_tracker.app import create_app
 from trip_tracker.config import Settings
 from trip_tracker.models.forwarding_alias import ForwardingAlias
@@ -358,8 +359,6 @@ async def test_parse_raw_email_with_pdf_attachment_but_no_segments_still_enqueue
     assert docs[0].extract_status == "pending"
 
     # Verify that enqueue was called for the document
-    from unittest.mock import MagicMock
-
     mock_queue = _mock_worker_doc_queue  # type: ignore[name-defined]
     if isinstance(mock_queue, MagicMock):
         mock_queue.enqueue.assert_awaited()
@@ -373,6 +372,62 @@ async def test_parse_raw_email_with_pdf_attachment_but_no_segments_still_enqueue
     # Verify parse_status was set to "no_segments"
     await db_session.refresh(raw)
     assert raw.parse_status == "no_segments"
+
+
+@pytest.mark.asyncio
+async def test_parse_raw_email_saves_and_links_a_pdf_nested_in_a_forward(
+    db_url: str,
+    db_session: AsyncSession,
+    _mock_worker_doc_queue: MagicMock,  # noqa: PT019 — used to assert on enqueue calls
+) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from trip_tracker.models.document import Document
+    from trip_tracker.models.segment import Segment
+    from trip_tracker.parsers.dispatch import ParseOutcome
+    from trip_tracker.worker import parse_raw_email
+
+    pdf = b"%PDF-1.4\nnested ticket\n"
+    user = User(oidc_subject="np", email="np@x.com", display_name="NP")
+    db_session.add(user)
+    await db_session.flush()
+    db_session.add(ForwardingAlias(local_part="oliver", user_id=user.id))
+    raw = RawEmail(
+        to_address="oliver@trips.example.com",
+        from_address="traveler@example.com",
+        message_id="<nested-pdf@test>",
+        mime_blob=apple_mail_forward(("ticket-ABC123.pdf", pdf)),
+        headers={},
+        parse_status="pending",
+    )
+    db_session.add(raw)
+    await db_session.commit()
+
+    draft = SegmentDraft(
+        type="train",
+        start_at=datetime(2026, 6, 1, tzinfo=UTC),
+        start_tz="UTC",
+        start_location={"city": "Paris"},
+        end_location={"city": "Lyon"},
+        confirmation_number="ABC123",
+    )
+    outcome = ParseOutcome(
+        result=ParseResult(segments=[draft], confidence=0.9, source="rules:test")
+    )
+    settings = Settings()
+    engine = create_async_engine(db_url)
+    with patch("trip_tracker.worker.dispatch_parse", new=AsyncMock(return_value=outcome)):
+        await parse_raw_email({"settings": settings, "engine": engine}, raw_email_id=str(raw.id))
+    await engine.dispose()
+
+    doc = (await db_session.execute(select(Document))).scalar_one()
+    segment = (await db_session.execute(select(Segment))).scalar_one()
+    assert (doc.filename, doc.raw_email_id) == ("ticket-ABC123.pdf", raw.id)
+    assert (doc.segment_id, doc.trip_id) == (segment.id, segment.trip_id)
+    assert (settings.documents_dir / doc.storage_key).read_bytes() == pdf
+    _mock_worker_doc_queue.enqueue.assert_awaited_once_with(
+        "extract_document", document_id=str(doc.id)
+    )
 
 
 @pytest.mark.asyncio
