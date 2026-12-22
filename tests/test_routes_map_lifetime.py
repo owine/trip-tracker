@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime
 
 import httpx
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from trip_tracker.app import create_app
@@ -127,3 +128,19 @@ async def test_other_users_segments_excluded(
         r = await c.get("/map")
     assert "LH401" not in r.text
     assert "BER" not in r.text  # The other user's destination shouldn't leak
+
+
+@pytest.mark.asyncio
+async def test_cancelled_segments_are_not_drawn(
+    db_session: AsyncSession, authenticated_client_factory
+) -> None:
+    u = await _seed(db_session)
+    seg = (await db_session.execute(select(Segment))).scalar_one()
+    seg.status = "cancelled"
+    await db_session.commit()
+    async with authenticated_client_factory(u) as c:
+        lifetime = await c.get("/map")
+        trip = await c.get(f"/trips/{seg.trip_id}/map")
+    assert (lifetime.status_code, trip.status_code) == (200, 200)
+    assert "40.6" not in lifetime.text
+    assert "40.6" not in trip.text

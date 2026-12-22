@@ -343,13 +343,23 @@ If **every** draft matches, nothing is persisted and the email lands in the
 Duplicates bucket. If only some match, the fresh ones are saved and the email
 goes to Review so you can see what was skipped.
 
+**Exchanged tickets.** A draft with the same type, booking code and departure as
+a saved segment may be a newer version of it, even if the provider is named
+differently. If the seat numbers match, it's a duplicate. If they differ, or if
+there are none to compare and no rule above matches, it's saved and the email
+goes to Review, where you can replace the old segment. An exchange to a
+different departure isn't detected.
+
 ### /inbox
 
-Three buckets — **Review** (below `LLM_CONFIDENCE_FLOOR`, or a partial
-duplicate), **Duplicates**, and **No segments found** — with five actions:
+Three buckets — **Review** (below `LLM_CONFIDENCE_FLOOR`, a partial
+duplicate, or a possible exchange), **Duplicates**, and **No segments found** — with five actions:
 
 - **Confirm** — accept the extraction, optionally retargeting it to a different
   trip; also creates the auto-Expense when the email carried a price.
+  **Confirm and replace** also marks the old segment as replaced. It stays on the
+  trip page with its documents and expenses, but leaves the map and the calendar
+  feed, as every cancelled segment does.
 - **Discard** — drop the email without creating anything.
 - **Reparse** — re-run the parser chain unchanged (use after adding a vendor pack).
 - **Not a duplicate** — override the dedup verdict and re-parse.

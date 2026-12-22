@@ -777,3 +777,94 @@ async def test_confirm_keeps_a_trip_that_still_has_expenses(
     assert r.status_code == 303
 
     assert (await db_session.execute(select(Expense.trip_id))).scalars().all() == [auto.id]
+
+
+# ---------------------------------------------------------------------------
+# Replacing an exchanged ticket
+# ---------------------------------------------------------------------------
+
+
+async def _exchange(db: AsyncSession) -> tuple[User, RawEmail, Segment, Segment]:
+    """(user, the exchange email, the old segment, the new one). Both emails
+    are in review, the older one too."""
+    user = await _make_user(db)
+    trip = await _make_trip(
+        db, user=user, title="Paris", start=datetime(2026, 6, 1), end=datetime(2026, 6, 5)
+    )
+    segments = []
+    for day, seats in ((1, "21"), (2, "35")):
+        raw = await _make_raw(db)
+        seg = await _make_segment(db, user=user, trip=trip, raw=raw)
+        seg.confirmation_number = "QX7RTW"
+        seg.details = {"seats": seats}
+        seg.created_at = datetime(2026, 5, day, tzinfo=UTC)
+        segments.append(seg)
+    await db.commit()
+    return user, raw, segments[0], segments[1]
+
+
+@pytest.mark.asyncio
+async def test_inbox_offers_to_replace_the_old_ticket(
+    db_session: AsyncSession, authenticated_client_factory
+) -> None:
+    user, raw, old, _ = await _exchange(db_session)
+    async with authenticated_client_factory(user) as c:
+        r = await c.get("/inbox")
+    assert f"/inbox/{raw.id}/confirm?replace={old.id}" in r.text
+    assert "21" in r.text
+    assert "35" in r.text
+    assert r.text.count("?replace=") == 1, "the older email doesn't offer the reverse"
+
+
+@pytest.mark.asyncio
+async def test_confirm_with_replace_retires_the_old_segment(
+    db_session: AsyncSession, authenticated_client_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user, raw, old, new = await _exchange(db_session)
+    _mock_redis(monkeypatch)
+    sync = AsyncMock()
+    monkeypatch.setattr("trip_tracker.routes.inbox.enqueue_meili_sync", sync)
+    async with authenticated_client_factory(user) as c:
+        r = await c.post(f"/inbox/{raw.id}/confirm?replace={old.id}")
+        page = await c.get("/inbox")
+    assert r.status_code == 303
+
+    for obj in (raw, old, new):
+        await db_session.refresh(obj)
+    assert raw.parse_status == "parsed"
+    assert (old.status, old.superseded_by) == ("cancelled", new.id)
+    assert (new.status, new.superseded_by) == ("confirmed", None)
+    synced = [(call.kwargs["entity"], call.kwargs["entity_id"]) for call in sync.await_args_list]
+    assert synced == [("segment", old.id)]
+    assert "?replace=" not in page.text
+
+
+@pytest.mark.asyncio
+async def test_confirm_without_replace_keeps_both(
+    db_session: AsyncSession, authenticated_client_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user, raw, old, _ = await _exchange(db_session)
+    _mock_redis(monkeypatch)
+    async with authenticated_client_factory(user) as c:
+        r = await c.post(f"/inbox/{raw.id}/confirm")
+    assert r.status_code == 303
+    await db_session.refresh(old)
+    assert (old.status, old.superseded_by) == ("confirmed", None)
+
+
+@pytest.mark.asyncio
+async def test_confirm_refuses_to_replace_an_unrelated_segment(
+    db_session: AsyncSession, authenticated_client_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Including one that belongs to someone else, or that changed since the
+    page was loaded."""
+    user, raw, old, _ = await _exchange(db_session)
+    old.confirmation_number = "OTHER1"
+    await db_session.commit()
+    _mock_redis(monkeypatch)
+    async with authenticated_client_factory(user) as c:
+        r = await c.post(f"/inbox/{raw.id}/confirm?replace={old.id}")
+    assert r.status_code == 409
+    for obj in (raw, old):
+        await db_session.refresh(obj)
+    assert (raw.parse_status, old.status) == ("review", "confirmed")

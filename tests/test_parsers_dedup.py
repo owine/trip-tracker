@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from typing import Any
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,7 +12,7 @@ from trip_tracker.models.segment import Segment
 from trip_tracker.models.trip import Trip
 from trip_tracker.models.user import User
 from trip_tracker.parsers.base import SegmentDraft
-from trip_tracker.parsers.dedup import find_existing_segment
+from trip_tracker.parsers.dedup import check_draft, describe_seats, find_existing_segment
 
 
 async def _make_user(db: AsyncSession, oidc: str = "u1") -> User:
@@ -364,3 +365,130 @@ async def test_cross_type_strong_match_still_hits(db_session: AsyncSession) -> N
     hit = await find_existing_segment(db_session, user.id, draft)
     assert hit is not None
     assert hit.id == seeded.id
+
+
+# ---------------------------------------------------------------------------
+# Same booking and departure: a duplicate, or a ticket that was exchanged?
+# ---------------------------------------------------------------------------
+
+_DEPARTS = datetime(2026, 9, 14, 8, 40, tzinfo=UTC)
+# The two shapes Haiku gave for the same booking, before and after an exchange.
+_OLD_SEATS = {"seats": [{"seat": 21, "carriage": 4}, {"seat": 22, "carriage": 4}]}
+_NEW_SEATS = {"seats": "Carriage 4, Seat 35 & 38 (Club Duo, Upstairs)"}
+
+
+async def _seed_train(db: AsyncSession, details: dict[str, Any], **kw: Any) -> tuple[User, Segment]:
+    user = await _make_user(db)
+    trip = await _make_trip(db, user)
+    kw = {"provider": "SNCF Voyageurs", "confirmation": "QX7RTW", "start_at": _DEPARTS} | kw
+    seg = await _seed_segment(db, user, trip, type_="train", start_iata=None, end_iata=None, **kw)
+    seg.start_tz = "Europe/Paris"
+    seg.details = details
+    await db.flush()
+    return user, seg
+
+
+def _train_draft(details: dict[str, Any], **kw: Any) -> SegmentDraft:
+    fields: dict[str, Any] = {
+        "type": "train",
+        "confirmation_number": "QX7RTW",
+        "provider": "SNCF Voyageurs TGV INOUI",
+        "start_at": _DEPARTS,
+        "start_tz": "Europe/Paris",
+        "details": details,
+    }
+    return SegmentDraft(**(fields | kw))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("old", "new", "provider", "expected"),
+    [
+        (_OLD_SEATS, _NEW_SEATS, "SNCF Voyageurs TGV INOUI", "replacement"),
+        # The same provider used to make this a duplicate, dropping the new seats.
+        (_OLD_SEATS, _NEW_SEATS, "SNCF Voyageurs", "replacement"),
+        ({"seat_number": "12A"}, {"seat": "12B"}, "SNCF Voyageurs", "replacement"),
+        # Without seats to compare, only another provider name leaves a doubt.
+        ({}, _NEW_SEATS, "SNCF Voyageurs TGV INOUI", "replacement"),
+        ({}, _NEW_SEATS, "SNCF Voyageurs", "duplicate"),
+        # The same seats, worded differently or with less detail.
+        (_OLD_SEATS, {"seats": "Seats 21, 22"}, "SNCF Voyageurs TGV INOUI", "duplicate"),
+        (_OLD_SEATS, _OLD_SEATS, "SNCF Voyageurs", "duplicate"),
+    ],
+)
+async def test_same_booking_and_departure(
+    db_session: AsyncSession,
+    old: dict[str, Any],
+    new: dict[str, Any],
+    provider: str,
+    expected: str,
+) -> None:
+    user, seg = await _seed_train(db_session, old)
+    verdict = await check_draft(db_session, user.id, _train_draft(new, provider=provider))
+    assert verdict.kind == expected
+    assert verdict.existing is not None
+    assert verdict.existing.id == seg.id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"confirmation_number": "OTHER1"},
+        {"confirmation_number": None},
+        {"type": "transfer"},
+        # The return leg of the same booking.
+        {"start_at": datetime(2026, 9, 14, 17, 0, tzinfo=UTC)},
+        # Same local time in another timezone: a connection after a long flight.
+        {"start_at": datetime(2026, 9, 14, 17, 40, tzinfo=UTC), "start_tz": "America/Los_Angeles"},
+    ],
+)
+async def test_other_bookings_and_departures_are_fresh(
+    db_session: AsyncSession, change: dict[str, Any]
+) -> None:
+    user, _ = await _seed_train(db_session, _OLD_SEATS)
+    verdict = await check_draft(db_session, user.id, _train_draft(_NEW_SEATS, **change))
+    assert (verdict.kind, verdict.existing) == ("fresh", None)
+
+
+@pytest.mark.asyncio
+async def test_local_time_stored_as_utc_is_the_same_departure(db_session: AsyncSession) -> None:
+    """Some vendor packs do that: 10:40 in Paris becomes 10:40 UTC."""
+    user, _ = await _seed_train(db_session, _OLD_SEATS)
+    draft = _train_draft(
+        _NEW_SEATS, start_at=datetime(2026, 9, 14, 10, 40, tzinfo=UTC), start_tz="UTC"
+    )
+    assert (await check_draft(db_session, user.id, draft)).kind == "replacement"
+
+
+@pytest.mark.asyncio
+async def test_unknown_timezone_and_naive_time_do_not_raise(db_session: AsyncSession) -> None:
+    """Both come from the LLM."""
+    user, _ = await _seed_train(db_session, _OLD_SEATS)
+    draft = _train_draft(_NEW_SEATS, start_at=_DEPARTS.replace(tzinfo=None), start_tz="Paris time")
+    assert (await check_draft(db_session, user.id, draft)).kind == "replacement"
+
+
+@pytest.mark.asyncio
+async def test_unknown_timezone_counts_as_utc(db_session: AsyncSession) -> None:
+    user, seg = await _seed_train(db_session, _OLD_SEATS)
+    seg.start_tz = "Paris time"
+    await db_session.flush()
+    draft = _train_draft(
+        _NEW_SEATS, start_at=datetime(2026, 9, 14, 10, 40, tzinfo=UTC), start_tz="UTC"
+    )
+    assert (await check_draft(db_session, user.id, draft)).kind == "fresh"
+
+
+@pytest.mark.asyncio
+async def test_replaced_segment_is_not_matched_again(db_session: AsyncSession) -> None:
+    user, _ = await _seed_train(db_session, _OLD_SEATS, status="cancelled")
+    assert (await check_draft(db_session, user.id, _train_draft(_NEW_SEATS))).kind == "fresh"
+
+
+def test_describe_seats() -> None:
+    assert describe_seats(_OLD_SEATS) == "seat 21, carriage 4; seat 22, carriage 4"
+    assert describe_seats(_NEW_SEATS) == "Carriage 4, Seat 35 & 38 (Club Duo, Upstairs)"
+    assert describe_seats({"seat_row": 12, "seat_number": "A", "seat_section": None}) == "12, A"
+    assert describe_seats({"train_number": "8536"}) == ""
+    assert describe_seats(None) == ""
