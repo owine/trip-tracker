@@ -13,7 +13,6 @@ import re
 from datetime import datetime
 from email.message import EmailMessage
 from typing import ClassVar
-from zoneinfo import ZoneInfo
 
 from trip_tracker.parsers._email_text import extract_text
 from trip_tracker.parsers.base import ParseResult, SegmentDraft, VendorParser
@@ -93,7 +92,7 @@ def _parse_flight(block: str, confirmation: str | None) -> SegmentDraft | None:
     if not (flight and iata and dt):
         return None
     y, m, d, hh, mm = (int(g) for g in dt.groups())
-    start_at = datetime(y, m, d, hh, mm, tzinfo=ZoneInfo("UTC"))
+    start_at = datetime(y, m, d, hh, mm)
     return SegmentDraft(
         type="flight",
         confirmation_number=confirmation,
@@ -111,8 +110,8 @@ def _parse_hotel(block: str, confirmation: str | None) -> SegmentDraft | None:
     dates = _CHECK_DATE.findall(block)
     if not (name and len(dates) >= 2):
         return None
-    ci = datetime.fromisoformat(dates[0]).replace(hour=15, tzinfo=ZoneInfo("UTC"))
-    co = datetime.fromisoformat(dates[1]).replace(hour=11, tzinfo=ZoneInfo("UTC"))
+    ci = datetime.fromisoformat(dates[0]).replace(hour=15)
+    co = datetime.fromisoformat(dates[1]).replace(hour=11)
     return SegmentDraft(
         type="lodging",
         confirmation_number=confirmation,
@@ -137,9 +136,9 @@ def _parse_car(block: str, confirmation: str | None) -> SegmentDraft | None:
         type="car",
         confirmation_number=confirmation,
         provider="Chase Travel",
-        start_at=datetime(pu_y, pu_m, pu_d, pu_hh, pu_mm, tzinfo=ZoneInfo("UTC")),
+        start_at=datetime(pu_y, pu_m, pu_d, pu_hh, pu_mm),
         start_tz="UTC",
-        end_at=datetime(do_y, do_m, do_d, do_hh, do_mm, tzinfo=ZoneInfo("UTC")),
+        end_at=datetime(do_y, do_m, do_d, do_hh, do_mm),
         end_tz="UTC",
         start_location={"name": pickup.group(1).strip()},
         end_location={"name": dropoff.group(1).strip()},

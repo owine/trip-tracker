@@ -13,7 +13,6 @@ import re
 from datetime import datetime
 from email.message import EmailMessage
 from typing import ClassVar
-from zoneinfo import ZoneInfo
 
 from trip_tracker.parsers._email_text import extract_text
 from trip_tracker.parsers.base import ParseResult, SegmentDraft, VendorParser
@@ -58,10 +57,11 @@ class TrainlineParser(VendorParser):
         hh, mm = int(dep_match.group(1)), int(dep_match.group(2))
         month_name, day_str, year_str = date_match.groups()
         month = datetime.strptime(month_name[:3], "%b").month
-        start_at = datetime(int(year_str), month, int(day_str), hh, mm, tzinfo=ZoneInfo("UTC"))
+        start_at = datetime(int(year_str), month, int(day_str), hh, mm)
 
+        operator = op_match.group(1).strip()
         details: dict[str, object] = {
-            "operator": op_match.group(1).strip(),
+            "operator": operator,
             "train_number": op_match.group(2),
         }
         if seats := _SEAT.findall(body):
@@ -72,7 +72,8 @@ class TrainlineParser(VendorParser):
             confirmation_number=pnr_match.group(1) if pnr_match else None,
             provider="Trainline",
             start_at=start_at,
-            start_tz="UTC",
+            # Only Eurostar also departs from outside Central European Time.
+            start_tz="UTC" if operator.lower() == "eurostar" else "Europe/Paris",
             start_location={"name": dep_match.group(3).strip()},
             details=details,
         )

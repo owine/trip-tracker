@@ -6,7 +6,6 @@ import re
 from datetime import datetime
 from email.message import EmailMessage
 from typing import ClassVar
-from zoneinfo import ZoneInfo
 
 from trip_tracker.parsers._email_text import extract_text
 from trip_tracker.parsers.base import ParseResult, SegmentDraft, VendorParser
@@ -41,9 +40,9 @@ class NationalParser(VendorParser):
             type="car",
             confirmation_number=conf.group(1) if conf else None,
             provider="National",
-            start_at=datetime(int(py), int(pm), int(pd), int(ph), int(pmm), tzinfo=ZoneInfo("UTC")),
+            start_at=datetime(int(py), int(pm), int(pd), int(ph), int(pmm)),
             start_tz="UTC",
-            end_at=datetime(int(dy), int(dm), int(dd), int(dh), int(dmm), tzinfo=ZoneInfo("UTC")),
+            end_at=datetime(int(dy), int(dm), int(dd), int(dh), int(dmm)),
             end_tz="UTC",
             start_location={"name": pu_loc.strip()},
             end_location={"name": do_loc.strip()},

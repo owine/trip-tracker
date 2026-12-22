@@ -6,7 +6,6 @@ import re
 from datetime import datetime
 from email.message import EmailMessage
 from typing import ClassVar
-from zoneinfo import ZoneInfo
 
 from trip_tracker.parsers._email_text import extract_text
 from trip_tracker.parsers.base import ParseResult, SegmentDraft, VendorParser
@@ -44,10 +43,10 @@ class AmtrakParser(VendorParser):
             type="train",
             confirmation_number=conf.group(1) if conf else None,
             provider="Amtrak",
-            start_at=datetime(y, m, d, hh, mm, tzinfo=ZoneInfo("UTC")),
+            start_at=datetime(y, m, d, hh, mm),
             start_tz="UTC",
-            start_location={"name": stations.group(1).strip()},
-            end_location={"name": stations.group(2).strip()},
+            start_location={"name": stations.group(1).strip(), "country": "US"},
+            end_location={"name": stations.group(2).strip(), "country": "US"},
             details={"train_number": train.group(1) if train else None},
         )
         return ParseResult(segments=[seg], confidence=0.9, source="rules:amtrak")

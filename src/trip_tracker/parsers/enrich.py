@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import math
+from collections.abc import Collection
 from dataclasses import dataclass
 from importlib import resources
 from typing import Any
@@ -51,6 +52,10 @@ _AIRPORTS: dict[str, Airport] = _load()
 
 def get_airport(iata: str) -> Airport | None:
     return _AIRPORTS.get(iata.upper())
+
+
+def all_airports() -> Collection[Airport]:
+    return _AIRPORTS.values()
 
 
 def haversine_km(a: tuple[float, float], b: tuple[float, float]) -> float:

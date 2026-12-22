@@ -6,8 +6,8 @@
       "type": "train",
       "confirmation_number": "AMT789012",
       "provider": "Amtrak",
-      "start_location": {"name": "New York Penn"},
-      "end_location": {"name": "Boston South Station"},
+      "start_location": {"name": "New York Penn", "country": "US"},
+      "end_location": {"name": "Boston South Station", "country": "US"},
       "details": {"train_number": "195"}
     }
   ]

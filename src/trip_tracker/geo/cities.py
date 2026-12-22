@@ -61,18 +61,18 @@ def _load() -> tuple[
 _BY_NAME, _BY_ASCII_COUNTRY, _BY_ASCII = _load()
 
 
-def lookup_city(name: str, country: str | None = None) -> City | None:
-    """Return the highest-population match for `name`."""
+def find_cities(name: str, country: str | None = None) -> list[City]:
+    """The cities called `name`, largest first. `country` is a preference."""
     folded = name.casefold()
     if country:
         bucket = _BY_ASCII_COUNTRY.get((folded, country.upper()))
         if bucket:
-            return bucket[0]
-    bucket = _BY_NAME.get(folded)
-    if bucket:
-        return bucket[0]
-    # Try asciiname without country (e.g., "Zurich" → "Zuerich")
-    bucket = _BY_ASCII.get(folded)
-    if bucket:
-        return bucket[0]
-    return None
+            return bucket
+    # Then asciiname without country (e.g., "Zurich" → "Zuerich")
+    return _BY_NAME.get(folded) or _BY_ASCII.get(folded) or []
+
+
+def lookup_city(name: str, country: str | None = None) -> City | None:
+    """Return the highest-population match for `name`."""
+    cities = find_cities(name, country)
+    return cities[0] if cities else None
