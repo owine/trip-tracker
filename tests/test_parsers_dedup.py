@@ -48,7 +48,7 @@ async def _seed_segment(
     *,
     type_: str = "flight",
     provider: str | None = "Air France",
-    confirmation: str | None = "XM8SK3",
+    confirmation: str | None = "T3STW4",
     start_at: datetime | None = None,
     start_iata: str | None = "JFK",
     end_iata: str | None = "CDG",
@@ -78,7 +78,7 @@ def _draft(
     *,
     type_: str = "flight",
     provider: str | None = "Air France",
-    confirmation: str | None = "XM8SK3",
+    confirmation: str | None = "T3STW4",
     start_at: datetime | None = None,
     start_iata: str | None = "LAX",
     end_iata: str | None = "ORD",
@@ -135,7 +135,7 @@ async def test_strong_match_null_conf_returns_none(db_session: AsyncSession) -> 
     trip = await _make_trip(db_session, user)
 
     # Case 1: seed has confirmation, draft has None → no strong match.
-    await _seed_segment(db_session, user, trip, confirmation="XM8SK3")
+    await _seed_segment(db_session, user, trip, confirmation="T3STW4")
     hit = await find_existing_segment(db_session, user.id, _draft(confirmation=None))
     assert hit is None
 

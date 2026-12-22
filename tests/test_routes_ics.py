@@ -54,7 +54,7 @@ async def _seed_user_with_token(
             owner_user_id=u.id,
             type="flight",
             status="confirmed",
-            confirmation_number="K8YH3M",
+            confirmation_number="T3STQ7",
             provider="Air France",
             start_at=datetime(2026, 6, 1, 13, tzinfo=UTC),
             start_tz="UTC",

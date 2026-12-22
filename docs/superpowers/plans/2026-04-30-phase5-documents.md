@@ -2144,14 +2144,14 @@ async def test_parse_raw_email_auto_links_documents(
                    headers={}, parse_status="parsed")
     db_session.add(re_); await db_session.flush()
     s = Segment(trip_id=t.id, owner_user_id=u.id, type="flight", status="confirmed",
-                confirmation_number="K8YH3M",
+                confirmation_number="T3STQ7",
                 start_at=datetime(2026, 6, 1, 13, tzinfo=UTC), start_tz="UTC",
                 parse_source="manual", parse_confidence=1.0,
                 raw_email_id=re_.id)
     db_session.add(s)
     db_session.add(Document(
         owner_user_id=u.id, raw_email_id=re_.id, segment_id=None, trip_id=None,
-        filename="Itinerary_K8YH3M_2026.pdf", mime_type="application/pdf",
+        filename="Itinerary_T3STQ7_2026.pdf", mime_type="application/pdf",
         size_bytes=10, sha256="e" * 64, storage_key="ee/" + "e" * 64,
     ))
     await db_session.commit()

@@ -210,7 +210,7 @@ async def _seed_segment(
     trip: Trip,
     type_: str = "flight",
     provider: str | None = "Air France",
-    confirmation: str | None = "XM8SK3",
+    confirmation: str | None = "T3STW4",
     start_at: datetime | None = None,
     start_iata: str | None = "JFK",
     end_iata: str | None = "CDG",
@@ -245,7 +245,7 @@ async def test_strong_match_same_conf_same_provider(
     seeded = await _seed_segment(db_session, user=user, trip=trip)
     draft = SegmentDraft(
         type="flight",
-        confirmation_number="XM8SK3",
+        confirmation_number="T3STW4",
         provider="Air France",
         start_at=datetime(2026, 7, 1, 10, 0, tzinfo=UTC),  # different time, doesn't matter
         start_tz="UTC",
@@ -266,7 +266,7 @@ async def test_strong_match_case_insensitive_provider(
     seeded = await _seed_segment(db_session, user=user, trip=trip, provider="AIR FRANCE")
     draft = SegmentDraft(
         type="flight",
-        confirmation_number="XM8SK3",
+        confirmation_number="T3STW4",
         provider="  air france  ",  # whitespace + case
         start_at=datetime(2026, 7, 1, 10, 0, tzinfo=UTC),
         start_tz="UTC",
@@ -285,7 +285,7 @@ async def test_strong_match_different_provider_returns_none(
     await _seed_segment(db_session, user=user, trip=trip, provider="Air France")
     draft = SegmentDraft(
         type="flight",
-        confirmation_number="XM8SK3",
+        confirmation_number="T3STW4",
         provider="Delta",
         start_at=datetime(2026, 7, 1, 10, 0, tzinfo=UTC),
         start_tz="UTC",
@@ -321,7 +321,7 @@ async def test_owner_scope_excludes_other_users(
     await _seed_segment(db_session, user=other, trip=_other_trip)  # owned by other
     draft = SegmentDraft(
         type="flight",
-        confirmation_number="XM8SK3",
+        confirmation_number="T3STW4",
         provider="Air France",
         start_at=datetime(2026, 7, 1, 10, 0, tzinfo=UTC),
         start_tz="UTC",
@@ -338,7 +338,7 @@ async def test_cancelled_segments_excluded(
     await _seed_segment(db_session, user=user, trip=trip, status="cancelled")
     draft = SegmentDraft(
         type="flight",
-        confirmation_number="XM8SK3",
+        confirmation_number="T3STW4",
         provider="Air France",
         start_at=datetime(2026, 7, 1, 10, 0, tzinfo=UTC),
         start_tz="UTC",

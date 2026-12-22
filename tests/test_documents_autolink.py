@@ -180,8 +180,8 @@ async def test_autolink_pending_for_email_links_via_confirmation_number(
 ) -> None:
     _, t, re_, s, d = await _seed_email_seg_doc(
         db_session,
-        doc_filename="Itinerary_K8YH3M_2026.pdf",
-        seg_conf="K8YH3M",
+        doc_filename="Itinerary_T3STQ7_2026.pdf",
+        seg_conf="T3STQ7",
     )
     await autolink_pending_for_email(db_session, raw_email_id=re_.id)
     await db_session.refresh(d)
@@ -198,8 +198,8 @@ async def test_autolink_skips_already_linked_documents(
     """
     _, _, re_, s, d = await _seed_email_seg_doc(
         db_session,
-        doc_filename="Itinerary_K8YH3M_2026.pdf",
-        seg_conf="K8YH3M",
+        doc_filename="Itinerary_T3STQ7_2026.pdf",
+        seg_conf="T3STQ7",
         pre_linked_segment=True,  # already linked
     )
     # Sanity: pre-link state
@@ -345,14 +345,14 @@ async def test_autolink_fallback_keeps_a_trip_the_document_already_has(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("filename", ["Electronic_ticket.pdf", "ticket_K8YH3M.pdf"])
+@pytest.mark.parametrize("filename", ["Electronic_ticket.pdf", "ticket_T3STQ7.pdf"])
 @pytest.mark.parametrize("status", ["pending", "extracted"])
 async def test_autolink_returns_changed_documents_that_need_reindexing(
     db_session: AsyncSession, filename: str, status: str
 ) -> None:
     """A pending document is indexed when its extraction finishes."""
     _, _, re_, _, d = await _seed_email_seg_doc(
-        db_session, doc_filename=filename, seg_conf="K8YH3M"
+        db_session, doc_filename=filename, seg_conf="T3STQ7"
     )
     d.extract_status = status
     await db_session.commit()

@@ -84,7 +84,7 @@ def test_flight_vevent_summary_and_alarm() -> None:
         start_at=datetime(2026, 6, 1, 13, 0, tzinfo=UTC),
         end_at=datetime(2026, 6, 1, 22, 0, tzinfo=UTC),
         provider="Air France",
-        confirmation_number="K8YH3M",
+        confirmation_number="T3STQ7",
         start_location={"iata": "JFK", "city": "New York"},
         end_location={"iata": "CDG", "city": "Paris"},
         details={"flight_number": "AF007"},

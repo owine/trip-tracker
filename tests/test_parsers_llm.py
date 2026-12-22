@@ -110,15 +110,15 @@ async def test_parse_lifts_pricing_into_segment_details() -> None:
                     {
                         "type": "flight",
                         "status": "confirmed",
-                        "start_at": "2026-06-04T16:55:00+02:00",
+                        "start_at": "2026-06-01T12:00:00+02:00",
                         "start_tz": "Europe/Paris",
-                        "confirmation_number": "XM8SK3",
+                        "confirmation_number": "T3STW4",
                         "provider": "Air France",
                         "details": {
-                            "flight_number": "AF7666",
-                            "total_price": 351.76,
+                            "flight_number": "AF1234",
+                            "total_price": 123.45,
                             "price_currency": "USD",
-                            "booking_time": "2026-04-09T14:58:00-05:00",
+                            "booking_time": "2026-01-15T10:00:00-05:00",
                         },
                     }
                 ],
@@ -129,9 +129,9 @@ async def test_parse_lifts_pricing_into_segment_details() -> None:
     outcome = await parse_with_llm(client, _msg(), hint=None)
     assert len(outcome.result.segments) == 1
     seg = outcome.result.segments[0]
-    assert seg.details["total_price"] == 351.76
+    assert seg.details["total_price"] == 123.45
     assert seg.details["price_currency"] == "USD"
-    assert seg.details["booking_time"] == "2026-04-09T14:58:00-05:00"
+    assert seg.details["booking_time"] == "2026-01-15T10:00:00-05:00"
 
 
 @pytest.mark.asyncio

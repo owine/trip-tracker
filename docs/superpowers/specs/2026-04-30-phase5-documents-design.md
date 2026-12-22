@@ -234,7 +234,7 @@ Three layered rules, **first match wins**:
 
 If no rule matches, return `None` → caller leaves `segment_id` NULL (= "trip-level only" per Q4 fallback).
 
-**Test corpus** (drive coverage via table-driven tests): real boarding-pass filenames from each Phase 3 vendor pack — Air France (`AF7237_BoardingPass_AB12CD.pdf`), American (`AA-eTicket-XYZ123.pdf`), Amtrak (`Amtrak_Ticket_2026-06-01.pdf`), Chase Travel (`Itinerary_K8YH3M_2026.pdf`), etc. Add fixtures under `tests/fixtures/autolink/` if needed.
+**Test corpus** (drive coverage via table-driven tests): made-up boarding-pass filenames in the style of each Phase 3 vendor pack — Air France (`AF7237_BoardingPass_AB12CD.pdf`), American (`AA-eTicket-XYZ123.pdf`), Amtrak (`Amtrak_Ticket_2026-06-01.pdf`), Chase Travel (`Itinerary_T3STQ7_2026.pdf`), etc. Add fixtures under `tests/fixtures/autolink/` if needed.
 
 ---
 
