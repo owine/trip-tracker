@@ -17,8 +17,22 @@ from trip_tracker.parsers.budget import is_over_budget
 from trip_tracker.parsers.forwarded import effective_from
 from trip_tracker.parsers.jsonld import parse_jsonld
 from trip_tracker.parsers.llm import LLMClient, parse_with_llm
+from trip_tracker.parsers.timezones import resolve_timezones
 
 logger = logging.getLogger(__name__)
+
+# For a result with a time whose zone is unknown: below every parser's floor,
+# so the next strategy gets a try, and below the default LLM_CONFIDENCE_FLOOR,
+# so the email goes to review if nothing does better.
+_UNKNOWN_ZONE_CONFIDENCE = 0.6
+
+
+def _localize(result: ParseResult) -> ParseResult:
+    result, resolved = resolve_timezones(result)
+    if not resolved:
+        logger.info("%s: unknown timezone, lowering confidence", result.source)
+        result.confidence = min(result.confidence, _UNKNOWN_ZONE_CONFIDENCE)
+    return result
 
 
 @dataclass
@@ -49,7 +63,7 @@ async def dispatch_parse(
 
     # Strategy 1 — JSON-LD
     try:
-        r1 = parse_jsonld(msg)
+        r1 = _localize(parse_jsonld(msg))
     except Exception as exc:
         logger.warning("jsonld dispatch error: %s", exc)
         r1 = ParseResult(segments=[], confidence=0.0, source="json-ld")
@@ -65,7 +79,7 @@ async def dispatch_parse(
     from_addr = effective_from(msg)
     for parser_cls in select_parsers(from_addr):
         try:
-            r2 = parser_cls().parse(msg)
+            r2 = _localize(parser_cls().parse(msg))
         except Exception as exc:
             logger.warning("vendor %s raised: %s", parser_cls.name, exc)
             continue
@@ -84,7 +98,7 @@ async def dispatch_parse(
         logger.warning("llm dispatch error: %s", exc)
         return ParseOutcome(result=best)
 
-    r3 = outcome.result
+    r3 = _localize(outcome.result)
     if r3.confidence > best.confidence:
         best = r3
     return ParseOutcome(

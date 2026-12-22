@@ -127,10 +127,12 @@ outer `From:` (the user) doesn't defeat vendor matching.
 
 Subclass `VendorParser` in `parsers/vendors/<name>/__init__.py` (registration is
 automatic via `__init_subclass__`; you must define `name` and `sender_patterns`),
-add the import to `parsers/vendors/__init__.py`, then drop a
+add the import to `parsers/vendors/__init__.py`. Emails print local times: return
+them as **naive** datetimes with `start_tz="UTC"` (or the real zone, if the vendor
+implies it), never labelled as UTC. `parsers/timezones.py` works out the zone. Then drop a
 `fixtures/<scenario>.eml` + `<scenario>.expected.json` pair.
-`tests/test_parsers_vendors.py` discovers fixture pairs by globbing — **no test
-code changes needed**.
+`tests/test_parsers_vendors.py` discovers fixture pairs by globbing. The only
+test code to change is the expected local time in `tests/test_parsers_timezones.py`.
 
 ### Web layer
 
