@@ -44,7 +44,7 @@ def test_llm_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
     s = Settings()
     assert s.llm_daily_budget_cents == 100
-    assert s.llm_model == "claude-haiku-4-5-20251001"
+    assert s.llm_model == "claude-haiku-5-5"
     assert s.llm_confidence_floor == pytest.approx(0.7)
 
 

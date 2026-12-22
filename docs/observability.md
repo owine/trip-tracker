@@ -43,7 +43,7 @@ Every event raised while parsing an email carries these tags, which are enough t
 |---|---|
 | `raw_email_id` | `RawEmail.id` (UUID). Replay with `python -m trip_tracker parse_pending` after resetting the row to `pending`. |
 | `message_id_sha256` | First 16 hex characters of sha256(`Message-ID`). To match a message in your mailbox, hash its header: `python -c 'import hashlib,sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest()[:16])' '<id@host>'` |
-| `parser` | `ParseResult.source` of the best attempt, e.g. `none`, `json-ld`, a vendor pack name, or `llm:haiku-4-5`. Set once dispatch has run. |
+| `parser` | `ParseResult.source` of the best attempt, e.g. `none`, `json-ld`, a vendor pack name, or `llm:haiku-5-5`. Set once dispatch has run. |
 | `budget_skipped` | `true` when the LLM fallback was skipped because the daily budget was spent. Only on `no_segments` events. |
 | `component` | `app` or `worker` (on every event). |
 

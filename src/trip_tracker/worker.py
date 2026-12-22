@@ -40,7 +40,7 @@ from trip_tracker.parsers.budget import cost_cents_for_usage, record_usage
 from trip_tracker.parsers.cluster import cluster_for_user, derive_destination
 from trip_tracker.parsers.dedup import find_existing_segment
 from trip_tracker.parsers.dispatch import dispatch_parse
-from trip_tracker.parsers.llm import LLMClient
+from trip_tracker.parsers.llm import LLM_SOURCE, LLMClient
 from trip_tracker.search.client import MeiliClientProtocol, build_client
 from trip_tracker.search.sync import enqueue_meili_sync, segment_to_doc, trip_to_doc
 from trip_tracker.sentry_setup import capture_once, init_sentry, message_id_hash
@@ -160,7 +160,7 @@ async def _parse_raw_email(
             cap_cents=settings.llm_daily_budget_cents,
         )
 
-        if outcome.result.source == "llm:haiku-4-5":
+        if outcome.result.source == LLM_SOURCE:
             await record_usage(
                 db,
                 cost_cents=cost_cents_for_usage(

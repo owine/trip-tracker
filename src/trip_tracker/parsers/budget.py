@@ -1,8 +1,7 @@
-"""LlmBudget read/write helpers + Haiku 4.5 cost calculation."""
+"""LlmBudget read/write helpers + Haiku 5.5 cost calculation."""
 
 from __future__ import annotations
 
-import math
 from datetime import UTC, datetime
 
 from sqlalchemy import select
@@ -11,9 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from trip_tracker.models.llm_budget import LlmBudget
 
-# Haiku 4.5 pricing (USD per Mtok), per Anthropic docs.
-_HAIKU_INPUT_USD_PER_MTOK = 1.0
-_HAIKU_OUTPUT_USD_PER_MTOK = 5.0
+# Haiku 5.5 pricing in US cents per Mtok (input, output), per Anthropic docs.
+# The length of the prompt picks the rate card for the whole request.
+_LONG_PROMPT_TOKENS = 100_000
+_HAIKU_CENTS_PER_MTOK = (10, 50)
+_HAIKU_LONG_PROMPT_CENTS_PER_MTOK = (50, 250)
 
 
 def cost_cents_for_usage(*, input_tokens: int, output_tokens: int) -> int:
@@ -23,11 +24,13 @@ def cost_cents_for_usage(*, input_tokens: int, output_tokens: int) -> int:
     """
     if input_tokens == 0 and output_tokens == 0:
         return 0
-    usd = (
-        input_tokens * _HAIKU_INPUT_USD_PER_MTOK / 1_000_000
-        + output_tokens * _HAIKU_OUTPUT_USD_PER_MTOK / 1_000_000
+    input_rate, output_rate = (
+        _HAIKU_LONG_PROMPT_CENTS_PER_MTOK
+        if input_tokens > _LONG_PROMPT_TOKENS
+        else _HAIKU_CENTS_PER_MTOK
     )
-    return max(1, math.ceil(usd * 100))
+    # Integer ceiling division: float math can round an exact cent up to the next.
+    return -(-(input_tokens * input_rate + output_tokens * output_rate) // 1_000_000)
 
 
 async def is_over_budget(db: AsyncSession, *, cap_cents: int) -> bool:
