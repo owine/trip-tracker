@@ -74,7 +74,10 @@ because their parent trip is gone, but they take up index space until then).
 Upload boarding passes, hotel confirmations, vouchers, and other PDFs — either
 manually from a trip / segment page, or by forwarding an email with a PDF
 attached. Documents are auto-linked to a matching segment when the filename
-contains a confirmation number, flight/train number, or unique date.
+contains a confirmation number, flight/train number, or unique date. An emailed
+PDF with no match is attached to the trip itself, if all of the email's segments
+are on one trip. If a PDF ends up on no trip, upload it to the right trip or
+segment to attach it.
 
 PDFs are found anywhere in the email, including ones marked inline (Apple Mail
 does this) and ones inside an email forwarded as an attachment.
@@ -89,7 +92,7 @@ then run it for real:
     docker compose run --rm trip-tracker-worker python -m trip_tracker.documents.backfill
 
 It saves each missing PDF, links it to that email's existing segments by the
-same filename rules, and queues text extraction. It doesn't parse the emails
+same rules, and queues text extraction. It doesn't parse the emails
 again, so there are no LLM calls and trips, segments and expenses don't change.
 Emails with no matching forwarding alias are skipped and listed.
 

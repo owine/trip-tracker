@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -32,6 +33,8 @@ PDF = b"%PDF-1.4\nticket\n"
 TICKET = ("ticket-ABC123.pdf", PDF)
 
 Run = Callable[..., Awaitable[str]]
+
+_real_build_queue = backfill._build_queue  # the `queue` fixture replaces it
 
 
 @pytest.fixture(autouse=True)
@@ -96,13 +99,14 @@ async def _email(
 
 
 async def _segment(
-    db: AsyncSession, raw: RawEmail, owner: User, *, conf: str = "ABC123"
+    db: AsyncSession, raw: RawEmail, owner: User, *, conf: str = "ABC123", trip: Trip | None = None
 ) -> Segment:
-    trip = Trip(
-        title="T", start_date=date(2026, 6, 1), end_date=date(2026, 6, 2), created_by=owner.id
-    )
-    db.add(trip)
-    await db.flush()
+    if trip is None:
+        trip = Trip(
+            title="T", start_date=date(2026, 6, 1), end_date=date(2026, 6, 2), created_by=owner.id
+        )
+        db.add(trip)
+        await db.flush()
     segment = Segment(
         trip_id=trip.id,
         owner_user_id=owner.id,
@@ -288,6 +292,28 @@ async def test_email_without_an_alias_is_skipped_and_reported(db_session, run, o
 
 
 @pytest.mark.asyncio
+async def test_other_attachments_are_ignored(db_session, run, owner) -> None:
+    await _email(db_session, ("not-really.pdf", b"PK zip"), TICKET)
+    await run()
+    assert [doc.filename for doc in await _docs(db_session)] == [TICKET[0]]
+
+
+@pytest.mark.asyncio
+async def test_email_deleted_during_the_run_is_passed_over(db_session) -> None:
+    result = backfill._Result()
+    await backfill._backfill_email(db_session, None, uuid.uuid4(), result)
+    assert result == backfill._Result()
+
+
+def test_queue_uses_the_configured_redis(monkeypatch: pytest.MonkeyPatch) -> None:
+    from_url = MagicMock()
+    monkeypatch.setattr(backfill.Queue, "from_url", from_url)
+    settings = Settings()
+    assert _real_build_queue(settings) is from_url.return_value
+    from_url.assert_called_once_with(settings.redis_url)
+
+
+@pytest.mark.asyncio
 async def test_pending_emails_are_left_to_the_worker(db_session, run, owner) -> None:
     await _email(db_session, TICKET, status="pending")
     await run()
@@ -353,3 +379,99 @@ async def test_command(
     await backfill._run(dry_run=False)
     assert "Saved 1 new documents" in capsys.readouterr().out
     assert len(await _docs(db_session)) == 1
+
+
+# ---------------------------------------------------------------------------
+# No filename match: fall back to the email's trip
+# ---------------------------------------------------------------------------
+
+UNNAMED = ("Electronic_ticket.pdf", PDF)
+
+
+@pytest.mark.asyncio
+async def test_unmatched_pdf_is_attached_to_the_emails_only_trip(db_session, run, owner) -> None:
+    raw = await _email(db_session, UNNAMED)
+    first = await _segment(db_session, raw, owner)
+    trip = await db_session.get(Trip, first.trip_id)
+    await _segment(db_session, raw, owner, conf="XYZ789", trip=trip)
+
+    preview = await run(dry_run=True)
+    assert await _docs(db_session) == []
+    report = await run()
+
+    [doc] = await _docs(db_session)
+    assert (doc.trip_id, doc.segment_id, doc.raw_email_id) == (trip.id, None, raw.id)
+    assert f"attached to trip {trip.id}" in report
+    assert "1 attached to a trip only" in report
+    assert preview.splitlines()[:-1] == report.splitlines()[:-1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("segments", [0, 2])
+async def test_unmatched_pdf_stays_unlinked_without_exactly_one_trip(
+    db_session, run, owner, segments: int
+) -> None:
+    raw = await _email(db_session, UNNAMED)
+    for _ in range(segments):
+        await _segment(db_session, raw, owner)
+
+    await run()
+
+    [doc] = await _docs(db_session)
+    assert (doc.trip_id, doc.segment_id) == (None, None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("match_first", [True, False])
+async def test_segment_match_in_any_email_beats_the_trip_fallback(
+    db_session, run, owner, match_first: bool
+) -> None:
+    unmatched = await _email(db_session, UNNAMED, n=2)
+    await _segment(db_session, unmatched, owner, conf="XYZ789")
+    matching = await _email(db_session, TICKET, n=1 if match_first else 3)
+    segment = await _segment(db_session, matching, owner)
+
+    report = await run()
+
+    [doc] = await _docs(db_session)
+    assert (doc.segment_id, doc.trip_id) == (segment.id, segment.trip_id)
+    assert doc.raw_email_id == matching.id
+    assert "attached to trip" not in report
+
+    before = _state(doc)
+    await run()
+    assert [_state(d) for d in await _docs(db_session)] == [before]
+
+
+@pytest.mark.asyncio
+async def test_second_run_keeps_the_trip_fallback(db_session, run, owner) -> None:
+    """Including when two emails would each pick a different trip."""
+    for n in (1, 2):
+        raw = await _email(db_session, UNNAMED, n=n)
+        await _segment(db_session, raw, owner)
+    await run()
+    [before] = map(_state, await _docs(db_session))
+    assert before[3] is not None
+
+    report = await run()
+
+    assert [_state(d) for d in await _docs(db_session)] == [before]
+    assert "0 attached to a trip only" in report
+
+
+@pytest.mark.asyncio
+async def test_trip_fallback_updates_search_for_an_extracted_document(
+    db_session, run, owner, meili_sync
+) -> None:
+    raw = await _email(db_session, UNNAMED)
+    await run()
+    [doc] = await _docs(db_session)
+    doc.extract_status = "extracted"
+    segment = await _segment(db_session, raw, owner)
+
+    await run()
+
+    [doc] = await _docs(db_session)
+    assert doc.trip_id == segment.trip_id
+    meili_sync.assert_awaited_once()
+    assert meili_sync.await_args.kwargs == {"entity": "document", "entity_id": doc.id}

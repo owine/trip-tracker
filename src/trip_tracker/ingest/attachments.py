@@ -8,6 +8,7 @@ import email.policy
 import logging
 from dataclasses import dataclass
 from email.message import EmailMessage
+from typing import cast
 
 _logger = logging.getLogger(__name__)
 
@@ -51,9 +52,8 @@ def _read_part(part: EmailMessage) -> Attachment | None:
         return None
     if maintype == "image" and part.get_content_disposition() != "attachment":
         return None
-    payload = part.get_content()
-    if not isinstance(payload, bytes):
-        return None
+    # get_content() refuses unknown maintypes; this always gives bytes for a leaf.
+    payload = cast(bytes, part.get_payload(decode=True))
     # An encoded filename can contain NUL, which Postgres rejects.
     filename = (part.get_filename() or "").replace("\0", "")
     return Attachment(

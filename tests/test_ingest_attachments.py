@@ -45,10 +45,9 @@ def test_finds_a_top_level_attachment(subtype: str) -> None:
     assert att.content_type == f"application/{subtype}"
 
 
-def test_finds_a_nested_pdf_sent_as_octet_stream() -> None:
-    body = apple_mail_forward(("a.pdf", PDF)).replace(
-        b"application/pdf", b"application/octet-stream"
-    )
+@pytest.mark.parametrize("content_type", [b"application/octet-stream", b"x-unknown/pdf"])
+def test_finds_a_nested_pdf_with_another_content_type(content_type: bytes) -> None:
+    body = apple_mail_forward(("a.pdf", PDF)).replace(b"application/pdf", content_type)
     assert _found(body) == [("a.pdf", PDF)]
 
 

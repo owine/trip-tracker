@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import (
 
 import trip_tracker.models  # noqa: F401  # register every mapper for `python -m`
 from trip_tracker.config import WorkerSettings
-from trip_tracker.documents.autolink import match_attachment_to_segment
+from trip_tracker.documents.autolink import match_attachment_to_segment, only_trip
 from trip_tracker.documents.helpers import is_pdf, sha256_hex
 from trip_tracker.documents.persist import upsert_document
 from trip_tracker.documents.storage import LocalFsStorage, StorageBackend
@@ -45,6 +45,9 @@ class _Result:
     skipped: int = 0
     saved: int = 0
     linked: int = 0
+    attached: int = 0
+    # Per document, the email and trip to fall back to if no email matches a segment.
+    fallbacks: dict[uuid.UUID, tuple[uuid.UUID, uuid.UUID]] = field(default_factory=dict)
     to_extract: set[uuid.UUID] = field(default_factory=set)
     to_index: set[uuid.UUID] = field(default_factory=set)
 
@@ -86,6 +89,7 @@ async def _backfill_email(
         .scalars()
         .all()
     )
+    trip_id = only_trip(segments)
     for att in extract_attachments(row.mime_blob):
         if not is_pdf(att.payload):
             continue
@@ -116,6 +120,8 @@ async def _backfill_email(
             segment_id = match_attachment_to_segment(att.filename, segments)
             if segment_id is None:
                 link = "no matching segment"
+                if trip_id is not None:
+                    result.fallbacks.setdefault(doc.id, (email_id, trip_id))
             else:
                 doc.segment_id = segment_id
                 doc.trip_id = next(s.trip_id for s in segments if s.id == segment_id)
@@ -133,6 +139,27 @@ async def _backfill_email(
         state = "new" if inserted else "already saved"
         result.lines.append(
             f"raw email {email_id}: {att.filename}  {len(att.payload)} bytes  {state}, {link}"
+        )
+
+
+async def _attach_to_trips(db: AsyncSession, result: _Result) -> None:
+    """Attach the documents that no email matched to a segment to their email's trip.
+
+    Runs after all the emails, because a document with a trip isn't linked
+    again: an early fallback would block a later email's better match.
+    """
+    for doc_id, (email_id, trip_id) in result.fallbacks.items():
+        doc = await db.get_one(Document, doc_id)
+        if doc.segment_id is not None or doc.trip_id is not None:
+            continue
+        doc.trip_id = trip_id
+        doc.raw_email_id = email_id
+        result.attached += 1
+        if doc.extract_status != "pending":
+            result.to_index.add(doc.id)
+        result.lines.append(
+            f"raw email {email_id}: {doc.filename}  attached to trip {trip_id}, "
+            "the only one its segments are on"
         )
 
 
@@ -162,6 +189,9 @@ async def backfill_documents(
             await _backfill_email(db, storage, email_id, result)
             if not dry_run:
                 await db.commit()
+        await _attach_to_trips(db, result)
+        if not dry_run:
+            await db.commit()
 
     # Only now, so that extraction indexes each document with its final link.
     if not dry_run:
@@ -169,8 +199,9 @@ async def backfill_documents(
 
     result.lines.append(
         f"{'Would save' if dry_run else 'Saved'} {result.saved} new documents and "
-        f"{'link' if dry_run else 'linked'} {result.linked}, from {result.emails} parsed emails; "
-        f"{result.skipped} emails skipped."
+        f"{'link' if dry_run else 'linked'} {result.linked} to segments, "
+        f"{result.attached} attached to a trip only, "
+        f"from {result.emails} parsed emails; {result.skipped} emails skipped."
     )
     return "\n".join(result.lines)
 

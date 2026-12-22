@@ -286,7 +286,7 @@ async def _parse_raw_email(
         # already-manually-linked rows.
         from trip_tracker.documents.autolink import autolink_pending_for_email
 
-        await autolink_pending_for_email(db, raw_email_id=raw.id)
+        relinked_doc_ids = await autolink_pending_for_email(db, raw_email_id=raw.id)
 
         # Phase 5: enqueue PDF extraction for newly-attached documents AFTER the
         # commit so the worker that picks up the task can see the row.
@@ -296,6 +296,8 @@ async def _parse_raw_email(
             await enqueue_meili_sync(settings, entity="segment", entity_id=s.id)
         for tid in trips_to_sync:
             await enqueue_meili_sync(settings, entity="trip", entity_id=tid)
+        for did in relinked_doc_ids:
+            await enqueue_meili_sync(settings, entity="document", entity_id=did)
 
 
 async def sync_meili(ctx: dict[str, Any], *, entity: str, entity_id: str) -> None:

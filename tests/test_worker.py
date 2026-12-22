@@ -431,6 +431,75 @@ async def test_parse_raw_email_saves_and_links_a_pdf_nested_in_a_forward(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("match_first", [True, False])
+async def test_same_pdf_in_two_parsed_emails_ends_up_on_the_matching_segment(
+    db_url: str, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, match_first: bool
+) -> None:
+    """The trip-only fallback of one email doesn't block the other's match, and
+    a document that was already extracted is indexed again when it moves."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from trip_tracker.models.document import Document
+    from trip_tracker.models.segment import Segment
+    from trip_tracker.parsers.dispatch import ParseOutcome
+    from trip_tracker.worker import parse_raw_email
+
+    sync = AsyncMock()
+    monkeypatch.setattr("trip_tracker.worker.enqueue_meili_sync", sync)
+    user = User(oidc_subject="tw", email="tw@x.com", display_name="TW")
+    db_session.add(user)
+    await db_session.flush()
+    db_session.add(ForwardingAlias(local_part="oliver", user_id=user.id))
+    await db_session.commit()
+
+    engine = create_async_engine(db_url)
+    stmt = select(Document).execution_options(populate_existing=True)
+    # The filename matches the first confirmation number only.
+    emails = [("ABC123", 6), ("XYZ789", 9)]
+    for conf, month in emails if match_first else reversed(emails):
+        raw = RawEmail(
+            to_address="oliver@trips.example.com",
+            from_address="traveler@example.com",
+            message_id=f"<{conf}@test>",
+            mime_blob=apple_mail_forward(("ticket-ABC123.pdf", b"%PDF-1.4 same")),
+            headers={},
+            parse_status="pending",
+        )
+        db_session.add(raw)
+        await db_session.commit()
+        draft = SegmentDraft(
+            type="train",
+            start_at=datetime(2026, month, 1, tzinfo=UTC),
+            start_tz="UTC",
+            start_location={"city": "Paris"},
+            end_location={"city": "Lyon"},
+            confirmation_number=conf,
+        )
+        outcome = ParseOutcome(
+            result=ParseResult(segments=[draft], confidence=0.9, source="rules:test")
+        )
+        sync.reset_mock()
+        with patch("trip_tracker.worker.dispatch_parse", new=AsyncMock(return_value=outcome)):
+            await parse_raw_email(
+                {"settings": Settings(), "engine": engine}, raw_email_id=str(raw.id)
+            )
+        doc = (await db_session.execute(stmt)).scalar_one()
+        assert doc.trip_id is not None
+        doc.extract_status = "extracted"
+        await db_session.commit()
+    await engine.dispose()
+
+    segment = (
+        await db_session.execute(select(Segment).where(Segment.confirmation_number == "ABC123"))
+    ).scalar_one()
+    assert (doc.segment_id, doc.trip_id) == (segment.id, segment.trip_id)
+    synced = [
+        c.kwargs["entity_id"] for c in sync.await_args_list if c.kwargs["entity"] == "document"
+    ]
+    assert synced == ([] if match_first else [doc.id])
+
+
+@pytest.mark.asyncio
 async def test_parse_raw_email_low_confidence_marks_review(
     db_url: str, monkeypatch: pytest.MonkeyPatch, db_session: AsyncSession
 ) -> None:
