@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import html
+import re
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -22,6 +24,7 @@ from trip_tracker.models.segment import Segment
 from trip_tracker.models.trip import Trip
 from trip_tracker.models.trip_traveler import TripTraveler
 from trip_tracker.models.user import User
+from trip_tracker.routes.inbox import _one_old_per_leg
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -868,3 +871,103 @@ async def test_confirm_refuses_to_replace_an_unrelated_segment(
     for obj in (raw, old):
         await db_session.refresh(obj)
     assert (raw.parse_status, old.status) == ("review", "confirmed")
+
+
+@pytest.mark.asyncio
+async def test_inbox_shows_both_departures(
+    db_session: AsyncSession, authenticated_client_factory
+) -> None:
+    user, raw, old, new = await _exchange(db_session)
+    old.start_at = datetime(2026, 6, 1, 8, 40, tzinfo=UTC)
+    new.start_at = datetime(2026, 6, 3, 13, 5, tzinfo=UTC)
+    old.start_tz, new.start_tz = "Europe/Paris", "not a zone"
+    await db_session.commit()
+    async with authenticated_client_factory(user) as c:
+        r = await c.get("/inbox")
+    assert f"/inbox/{raw.id}/confirm?replace={old.id}" in r.text
+    assert "2026-06-01 10:40 (Europe/Paris)" in r.text
+    assert "2026-06-03 13:05 (UTC)" in r.text
+
+
+@pytest.mark.asyncio
+async def test_both_legs_can_be_replaced_together(
+    db_session: AsyncSession, authenticated_client_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Confirming closes the email, so a second one couldn't be replaced later."""
+    user, raw, old, new = await _exchange(db_session)
+    trip = await db_session.get(Trip, old.trip_id)
+    old_raw = await db_session.get(RawEmail, old.raw_email_id)
+    legs = []
+    for source, like in ((old_raw, old), (raw, new)):
+        leg = await _make_segment(db_session, user=user, trip=trip, raw=source)
+        leg.confirmation_number = "QX7RTW"
+        leg.start_at = like.start_at + timedelta(days=3)
+        leg.start_location, leg.end_location = {"name": "Nice"}, {"name": "Paris"}
+        leg.details = like.details
+        leg.created_at = like.created_at
+        legs.append(leg)
+    for seg in (old, new):
+        seg.start_location, seg.end_location = {"name": "Paris"}, {"name": "Nice"}
+    await db_session.commit()
+
+    _mock_redis(monkeypatch)
+    async with authenticated_client_factory(user) as c:
+        page = await c.get("/inbox")
+        links = re.findall(r'action="(/inbox/[^"]*replace=[^"]*replace=[^"]*)"', page.text)
+        assert len(links) == 1
+        r = await c.post(html.unescape(links[0]))
+    assert r.status_code == 303
+    for before, after in ((old, new), (legs[0], legs[1])):
+        await db_session.refresh(before)
+        assert (before.status, before.superseded_by) == ("cancelled", after.id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("own_trip", [True, False])
+async def test_replacement_joins_the_old_tickets_trip(
+    db_session: AsyncSession,
+    authenticated_client_factory,
+    monkeypatch: pytest.MonkeyPatch,
+    own_trip: bool,
+) -> None:
+    """A later departure can land on a trip of its own. If the old trip is
+    someone else's, the new ticket stays where it is."""
+    user, raw, old, new = await _exchange(db_session)
+    other = await _make_trip(
+        db_session, user=user, title="Auto", start=datetime(2026, 6, 9), end=datetime(2026, 6, 9)
+    )
+    new.trip_id = other.id
+    new.start_at = datetime(2026, 6, 9, 8, 0, tzinfo=UTC)
+    new.end_at = None
+    old_trip = await db_session.get(Trip, old.trip_id)
+    assert old_trip is not None
+    if not own_trip:
+        owner = User(oidc_subject="sam", email="sam@example.com", display_name="Sam Example")
+        db_session.add(owner)
+        await db_session.flush()
+        old_trip.created_by = owner.id
+    await db_session.commit()
+    old_trip_id, other_id = old_trip.id, other.id
+
+    _mock_redis(monkeypatch)
+    monkeypatch.setattr("trip_tracker.routes.inbox.enqueue_meili_sync", AsyncMock())
+    async with authenticated_client_factory(user) as c:
+        r = await c.post(f"/inbox/{raw.id}/confirm?replace={old.id}")
+    assert r.status_code == 303
+    await db_session.refresh(old)
+    await db_session.refresh(new)
+    assert (old.status, old.superseded_by) == ("cancelled", new.id)
+    assert new.trip_id == (old_trip_id if own_trip else other_id)
+    trips = set((await db_session.execute(select(Trip.id))).scalars())
+    assert trips == ({old_trip_id} if own_trip else {old_trip_id, other_id})
+    if own_trip:
+        await db_session.refresh(old_trip)
+        assert old_trip.end_date == date(2026, 6, 9)
+
+
+def test_replace_all_needs_one_old_segment_per_new_one() -> None:
+    a, b, c, x, y = (Segment(id=uuid.uuid4()) for _ in range(5))
+    # Two trips on one route: each new one is offered both, nearest first.
+    assert _one_old_per_leg([(a, x), (b, x), (a, y), (b, y)]) == [a.id, b.id]
+    assert _one_old_per_leg([(a, x), (b, y), (c, y)]) == [], "c would be left over"
+    assert _one_old_per_leg([(a, x)]) == []

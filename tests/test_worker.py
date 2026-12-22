@@ -979,8 +979,9 @@ async def test_parse_raw_email_mixed_drafts_persists_fresh_only(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("new_hour", [8, 13])
 async def test_exchanged_ticket_is_saved_for_review_not_dropped(
-    db_url: str, db_session: AsyncSession
+    db_url: str, db_session: AsyncSession, new_hour: int
 ) -> None:
     from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -1007,10 +1008,10 @@ async def test_exchanged_ticket_is_saved_for_review_not_dropped(
     await db_session.commit()
 
     engine = create_async_engine(db_url)
-    for raw, seats in zip(raws, ("21 and 22", "35 and 38"), strict=True):
+    for raw, seats, hour in zip(raws, ("21 and 22", "35 and 38"), (8, new_hour), strict=True):
         draft = SegmentDraft(
             type="train",
-            start_at=datetime(2026, 9, 14, 8, 40, tzinfo=UTC),
+            start_at=datetime(2026, 9, 14, hour, 40, tzinfo=UTC),
             start_tz="Europe/Paris",
             start_location={"city": "Bordeaux"},
             end_location={"city": "Paris"},
