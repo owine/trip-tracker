@@ -54,7 +54,7 @@ class WorkerSettings(BaseSettings):
     anthropic_api_key: SecretStr
     redis_url: str
     llm_daily_budget_cents: int = 100  # $1.00 USD/day soft cap
-    llm_model: str = "claude-haiku-4-5-20251001"
+    llm_model: str = "claude-haiku-5-5"
     llm_confidence_floor: float = 0.7
 
     # Phase 4 — search (worker syncs to Meili after parse)

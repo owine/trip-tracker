@@ -17,10 +17,17 @@ from trip_tracker.parsers.budget import (
 
 
 def test_cost_cents_for_usage_haiku_pricing() -> None:
-    """Haiku 4.5 pricing: $1/Mtok input, $5/Mtok output."""
+    """Haiku 5.5, prompts up to 100K tokens: $0.10/Mtok input, $0.50/Mtok output."""
     # 1000 input + 1000 output tokens → 0.0001 + 0.0005 USD = 0.06 cents → ceil to 1 cent.
-    cents = cost_cents_for_usage(input_tokens=1000, output_tokens=1000)
-    assert cents == 1
+    assert cost_cents_for_usage(input_tokens=1000, output_tokens=1000) == 1
+    # 50K in + 50K out → 0.005 + 0.025 USD = 3 cents.
+    assert cost_cents_for_usage(input_tokens=50_000, output_tokens=50_000) == 3
+
+
+def test_cost_cents_for_usage_long_prompt_pricing() -> None:
+    """Prompts over 100K tokens bill at $0.50/Mtok input, $2.50/Mtok output."""
+    # 200K in + 10K out → 0.10 + 0.025 USD = 12.5 cents → 13.
+    assert cost_cents_for_usage(input_tokens=200_000, output_tokens=10_000) == 13
 
 
 def test_cost_cents_zero_for_zero_usage() -> None:

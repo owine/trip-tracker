@@ -418,7 +418,7 @@ boots with only the env vars it actually needs. App needs both columns set.
 | `WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS` | `300` (5 min) | Replay-attack window for `/api/ingest/email` |
 | `WEBHOOK_MAX_BODY_BYTES` | `26214400` (25 MiB) | Upper bound for direct webhook body |
 | `LLM_DAILY_BUDGET_CENTS` | `100` ($1.00/day) | Soft cap on Haiku spend before parser short-circuits |
-| `LLM_MODEL` | `claude-haiku-4-5-20251001` | Pinned per master spec |
+| `LLM_MODEL` | `claude-haiku-5-5` | Budget rates in `parsers/budget.py` are for this model; change both together |
 | `LLM_CONFIDENCE_FLOOR` | `0.7` | Below this → segments land in `/inbox` for review |
 | `DOCUMENTS_DIR` | `/data/documents` | Phase 5 storage path; container-internal |
 | `MAX_UPLOAD_BYTES` | `26214400` (25 MiB) | Upper bound for `/documents/upload` |
@@ -577,7 +577,7 @@ strategies in priority order:
 2. **Vendor rule packs** — Air France, American, United, Fairmont, Avis, National,
    Amtrak, SNCF, Uber, Blacklane. Each pack matches by `From:` header. Confidence
    ~0.9 on a successful match.
-3. **Anthropic Haiku 4.5** — fallback for unknown senders. Tool-use schema mirrors
+3. **Anthropic Haiku 5.5** — fallback for unknown senders. Tool-use schema mirrors
    the `SegmentDraft` shape. Self-rated confidence clamped at 0.85 so vendor packs
    added later naturally override the cached Haiku result.
 

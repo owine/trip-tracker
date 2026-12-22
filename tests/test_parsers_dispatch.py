@@ -79,7 +79,7 @@ async def test_llm_runs_when_vendor_below_floor() -> None:
         source="rules:fake",
     )
     llm_outcome = LLMOutcome(
-        result=ParseResult(segments=[_draft()], confidence=0.85, source="llm:haiku-4-5"),
+        result=ParseResult(segments=[_draft()], confidence=0.85, source="llm:haiku-5-5"),
         input_tokens=100,
         output_tokens=50,
     )
@@ -98,7 +98,7 @@ async def test_llm_runs_when_vendor_below_floor() -> None:
             _msg(), llm_client=MagicMock(), db=MagicMock(), cap_cents=100
         )
         llm.assert_awaited_once()
-        assert outcome.result.source == "llm:haiku-4-5"
+        assert outcome.result.source == "llm:haiku-5-5"
         assert outcome.llm_input_tokens == 100
         assert outcome.llm_output_tokens == 50
 
