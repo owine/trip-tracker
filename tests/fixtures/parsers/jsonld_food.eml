@@ -16,8 +16,8 @@ Content-Type: text/html
   "totalPrice": "240.00",
   "priceCurrency": "USD",
   "underName": [
-    {"@type": "Person", "name": "Oliver Wine"},
-    {"@type": "Person", "name": "Elise Wine"}
+    {"@type": "Person", "name": "Alex Example"},
+    {"@type": "Person", "name": "Sam Example"}
   ],
   "reservationFor": {
     "@type": "FoodEstablishment",

@@ -189,7 +189,7 @@ def test_passengers_extracted_from_food_reservation() -> None:
     """underName as a list of Person → details.passengers as flat name list."""
     result = parse_jsonld(_msg("jsonld_food.eml"))
     seg = result.segments[0]
-    assert (seg.details or {}).get("passengers") == ["Oliver Wine", "Elise Wine"]
+    assert (seg.details or {}).get("passengers") == ["Alex Example", "Sam Example"]
 
 
 def test_geo_coordinates_extracted_from_train_stations() -> None:
