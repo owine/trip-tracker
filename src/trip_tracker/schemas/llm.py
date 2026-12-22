@@ -9,6 +9,25 @@ from __future__ import annotations
 
 from typing import Any
 
+# Clustering, dedup, maps and ICS read these exact keys. Left undescribed, the
+# model invents its own (`airport`, `station`) and the segment loses its place.
+_LOCATION_PROPERTIES: dict[str, Any] = {
+    "iata": {
+        "type": "string",
+        "description": "3-letter IATA airport code. Always set for flights when known.",
+    },
+    "city": {
+        "type": "string",
+        "description": (
+            "City name only, e.g. 'Paris'. Always set when it can be determined, "
+            "including from an airport, station or street address."
+        ),
+    },
+    "country": {"type": "string", "description": "ISO 3166-1 alpha-2 code, e.g. 'FR'"},
+    "name": {"type": "string", "description": "Hotel, station, venue, airport or branch name"},
+    "address": {"type": "string", "description": "Street address, if the email gives one"},
+}
+
 EXTRACT_SEGMENTS_TOOL: dict[str, Any] = {
     "name": "extract_segments",
     "description": (
@@ -46,13 +65,30 @@ EXTRACT_SEGMENTS_TOOL: dict[str, Any] = {
                         "end_tz": {"type": ["string", "null"]},
                         "start_location": {
                             "type": ["object", "null"],
+                            "description": "Departure, pickup, hotel or venue",
+                            "properties": _LOCATION_PROPERTIES,
                             "additionalProperties": True,
                         },
                         "end_location": {
                             "type": ["object", "null"],
+                            "description": "Arrival or drop-off; null for lodging and activity",
+                            "properties": _LOCATION_PROPERTIES,
                             "additionalProperties": True,
                         },
-                        "details": {"type": "object", "additionalProperties": True},
+                        "details": {
+                            "type": "object",
+                            "properties": {
+                                "flight_number": {"type": "string"},
+                                "train_number": {"type": "string"},
+                                "seat": {"type": "string"},
+                                "room_type": {"type": "string"},
+                                "car_class": {"type": "string"},
+                                "total_price": {"type": "number"},
+                                "price_currency": {"type": "string"},
+                                "booking_time": {"type": "string"},
+                            },
+                            "additionalProperties": True,
+                        },
                     },
                     "required": ["type", "start_at", "start_tz"],
                 },

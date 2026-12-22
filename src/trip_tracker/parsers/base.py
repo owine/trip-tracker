@@ -38,7 +38,7 @@ class ParseResult(BaseModel):
 
     segments: list[SegmentDraft] = Field(default_factory=list)
     confidence: float = Field(ge=0.0, le=1.0)
-    source: str  # "json-ld" | "rules:<name>" | "llm:haiku-4-5"
+    source: str  # "json-ld" | "rules:<name>" | "llm:haiku-5-5"
     warnings: list[str] = Field(default_factory=list)
 
 

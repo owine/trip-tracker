@@ -17,11 +17,13 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from trip_tracker.app import create_app
 from trip_tracker.config import Settings
 from trip_tracker.models.forwarding_alias import ForwardingAlias
+from trip_tracker.models.llm_budget import LlmBudget
 from trip_tracker.models.raw_email import RawEmail
 from trip_tracker.models.user import User
 from trip_tracker.parsers.base import ParseResult, SegmentDraft
@@ -287,7 +289,6 @@ async def test_parse_raw_email_with_pdf_attachment_but_no_segments_still_enqueue
     """
     from email.message import EmailMessage
 
-    from sqlalchemy import select
     from sqlalchemy.ext.asyncio import create_async_engine
 
     from trip_tracker.models.document import Document
@@ -407,7 +408,7 @@ async def test_parse_raw_email_low_confidence_marks_review(
                 )
             ],
             confidence=0.5,  # below llm_confidence_floor=0.7
-            source="llm:haiku-4-5",
+            source="llm:haiku-5-5",
         ),
         llm_input_tokens=1000,
         llm_output_tokens=200,
@@ -422,6 +423,9 @@ async def test_parse_raw_email_low_confidence_marks_review(
     await engine.dispose()
     await db_session.refresh(raw)
     assert raw.parse_status == "review"
+    # The worker recognises an LLM result by its source label and records the spend.
+    budget = (await db_session.execute(select(LlmBudget))).scalar_one()
+    assert (budget.request_count, budget.cost_cents) == (1, 1)
 
 
 @pytest.mark.asyncio
@@ -496,7 +500,6 @@ async def test_parse_raw_email_attaches_to_existing_trip(
     await engine.dispose()
 
     # The new segment is attached to the existing trip
-    from sqlalchemy import select
 
     seg = (
         await db_session.execute(select(Segment).where(Segment.raw_email_id == raw.id))
@@ -584,8 +587,6 @@ async def test_parse_raw_email_ambiguous_decision_attaches_to_best_trip(
         )
     await engine.dispose()
 
-    from sqlalchemy import select
-
     seg = (
         await db_session.execute(select(Segment).where(Segment.raw_email_id == raw.id))
     ).scalar_one()
@@ -628,7 +629,6 @@ async def test_parse_raw_email_all_drafts_dedup_marks_duplicate(
 ) -> None:
     """All drafts match existing segments → status='duplicate', no new Segment,
     X-Tt-Dedup-Against header lists the matched segment ids."""
-    from sqlalchemy import select
     from sqlalchemy.ext.asyncio import create_async_engine
 
     from trip_tracker.models.segment import Segment
@@ -733,7 +733,6 @@ async def test_parse_raw_email_mixed_drafts_persists_fresh_only(
 ) -> None:
     """One draft matches existing, one is new → status='review', exactly ONE
     new segment created, X-Tt-Dedup-Partial header records the matched draft."""
-    from sqlalchemy import select
     from sqlalchemy.ext.asyncio import create_async_engine
 
     from trip_tracker.models.segment import Segment
@@ -855,7 +854,6 @@ async def test_parse_raw_email_all_fresh_unchanged_behavior(
 ) -> None:
     """Drafts that match nothing existing → behavior identical to pre-dedup
     (status='parsed', segment created, no dedup headers)."""
-    from sqlalchemy import select
     from sqlalchemy.ext.asyncio import create_async_engine
 
     from trip_tracker.models.segment import Segment
@@ -928,7 +926,6 @@ async def test_parse_raw_email_reforward_same_confirmation_dedupes(
 ) -> None:
     """Re-forwarding the same confirmation creates only the first Segment;
     second RawEmail ends in 'duplicate' state. End: 1 Segment, 2 RawEmail."""
-    from sqlalchemy import select
     from sqlalchemy.ext.asyncio import create_async_engine
 
     from trip_tracker.models.segment import Segment
