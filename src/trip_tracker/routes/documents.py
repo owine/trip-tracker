@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from saq import Queue
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,6 +31,7 @@ from trip_tracker.models.segment import Segment
 from trip_tracker.models.trip import Trip
 from trip_tracker.models.trip_traveler import TripTraveler
 from trip_tracker.models.user import User
+from trip_tracker.search.sync import enqueue_meili_sync
 from trip_tracker.templating import register_globals
 
 router = APIRouter()
@@ -141,7 +142,11 @@ async def _upsert_and_enqueue(
     filename: str,
     content: bytes,
 ) -> tuple[Document, bool]:
-    """INSERT ... ON CONFLICT DO NOTHING. Returns (doc, is_new)."""
+    """Save the PDF, or attach the user's existing copy if it has no trip yet.
+
+    Returns (doc, attached). `attached` is False when the user already has the
+    PDF on a trip, which is left alone.
+    """
     sha = sha256_hex(content)
     storage_key = f"{sha[:2]}/{sha}"
 
@@ -175,13 +180,28 @@ async def _upsert_and_enqueue(
             await q.disconnect()
         return doc, True
 
-    # Existing row — fetch it.
+    attached_id = (
+        await db.execute(
+            update(Document)
+            .where(
+                Document.owner_user_id == user.id,
+                Document.sha256 == sha,
+                Document.trip_id.is_(None),
+            )
+            .values(trip_id=trip_id, segment_id=segment_id)
+            .returning(Document.id)
+        )
+    ).scalar_one_or_none()
+    await db.commit()
     existing = (
         await db.execute(
             select(Document).where(Document.owner_user_id == user.id, Document.sha256 == sha)
         )
     ).scalar_one()
-    return existing, False
+    # Extraction indexes the ones still pending.
+    if attached_id is not None and existing.extract_status != "pending":
+        await enqueue_meili_sync(settings, entity="document", entity_id=existing.id)
+    return existing, attached_id is not None
 
 
 @router.post("/trips/{trip_id}/documents")
@@ -202,7 +222,7 @@ async def upload_to_trip(
         raise HTTPException(413, detail=str(e)) from e
     if not is_pdf(content):
         raise HTTPException(400, detail="not a PDF (magic-byte check failed)")
-    doc, is_new = await _upsert_and_enqueue(
+    doc, attached = await _upsert_and_enqueue(
         db,
         storage,
         settings,
@@ -212,7 +232,7 @@ async def upload_to_trip(
         filename=file.filename or "document.pdf",
         content=content,
     )
-    if is_new:
+    if attached:
         return RedirectResponse(f"/trips/{trip_id}/documents", status_code=303)
     if "session" in request.scope:
         request.session["flash"] = f"Already uploaded as {doc.filename}"
@@ -238,7 +258,7 @@ async def upload_to_segment(
         raise HTTPException(413, detail=str(e)) from e
     if not is_pdf(content):
         raise HTTPException(400, detail="not a PDF")
-    doc, is_new = await _upsert_and_enqueue(
+    doc, attached = await _upsert_and_enqueue(
         db,
         storage,
         settings,
@@ -249,7 +269,7 @@ async def upload_to_segment(
         content=content,
     )
     target = f"/trips/{seg.trip_id}#segment-{segment_id}"
-    if is_new:
+    if attached:
         return RedirectResponse(target, status_code=303)
     if "session" in request.scope:
         request.session["flash"] = f"Already uploaded as {doc.filename}"
@@ -295,8 +315,6 @@ async def delete_document(
     # Sync Meili delete BEFORE we remove the row so the entity_id is still valid.
     # The "document" arm of sync_meili is added in Task 9 — for now this enqueues
     # a job that will warn-log "unknown entity" until Task 9 lands.
-    from trip_tracker.search.sync import enqueue_meili_sync
-
     await enqueue_meili_sync(settings, entity="document", entity_id=doc.id)
     await db.delete(doc)
     await db.commit()

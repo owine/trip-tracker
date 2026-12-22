@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from redis.asyncio import Redis as AsyncRedis
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from trip_tracker.auth.deps import require_user
@@ -309,8 +309,17 @@ async def confirm(
                 await db.execute(
                     update(Document)
                     .where(
-                        Document.segment_id.in_(
-                            select(Segment.id).where(Segment.raw_email_id == raw_id)
+                        or_(
+                            Document.segment_id.in_(
+                                select(Segment.id).where(Segment.raw_email_id == raw_id)
+                            ),
+                            # Ingest attaches a PDF to the trip alone when its
+                            # filename matches no segment.
+                            and_(
+                                Document.raw_email_id == raw_id,
+                                Document.segment_id.is_(None),
+                                Document.trip_id.in_(old_trip_ids),
+                            ),
                         ),
                         Document.trip_id.is_distinct_from(target_trip),
                     )

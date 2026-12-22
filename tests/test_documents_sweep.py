@@ -20,6 +20,7 @@ import pytest_asyncio
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from tests.forwarded_mail import apple_mail_forward
 from trip_tracker.config import Settings
 from trip_tracker.documents import sweep
 from trip_tracker.documents.storage import LocalFsStorage
@@ -433,6 +434,22 @@ async def test_dry_run_reports_orphans_and_deletes_nothing(db_session, ctx, stor
     assert "1 of them recoverable from raw emails" in report
     assert "1 more within the grace period" in report
     assert all(_exists(storage, key) for key in (emailed, uploaded, fresh, *referenced))
+
+
+@pytest.mark.asyncio
+async def test_dry_run_reports_a_nested_pdf_as_recoverable(db_session, ctx, storage) -> None:
+    await _add_referenced(db_session, storage)
+    key = await _put(storage)
+    _age(storage, key, _PAST_GRACE)
+    raw = _email_with(b"", "<nested@x>")
+    raw.mime_blob = apple_mail_forward(("ticket.pdf", _PDF))
+    db_session.add(raw)
+    await db_session.commit()
+
+    report = await sweep.dry_run_report(ctx)
+
+    assert f"in raw email {raw.id}" in _line(report, key)
+    assert "1 of them recoverable from raw emails" in report
 
 
 @pytest.mark.asyncio

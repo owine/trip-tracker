@@ -662,6 +662,33 @@ async def test_confirm_moves_documents_linked_to_moved_segments(
 
 
 @pytest.mark.asyncio
+async def test_confirm_moves_the_emails_documents_that_have_only_a_trip(
+    db_session: AsyncSession, authenticated_client_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ingest attaches a PDF to the trip alone when its filename matches no
+    segment. Left behind, it would keep the emptied trip alive."""
+    user = await _make_user(db_session)
+    raw = await _make_raw(db_session)
+    target, auto = await _two_trips(db_session, user)
+    await _make_segment(db_session, user=user, trip=auto, raw=raw)
+    doc = await _make_document(db_session, user=user, trip=auto, segment=None, sha="c")
+    doc.raw_email_id = raw.id
+    await db_session.commit()
+
+    _mock_redis(monkeypatch)
+    sync = AsyncMock()
+    monkeypatch.setattr("trip_tracker.routes.inbox.enqueue_meili_sync", sync)
+    async with authenticated_client_factory(user) as c:
+        r = await c.post(f"/inbox/{raw.id}/confirm?target_trip={target.id}")
+    assert r.status_code == 303
+
+    assert (await db_session.execute(select(Document.trip_id))).scalars().all() == [target.id]
+    assert (await db_session.execute(select(Trip.id))).scalars().all() == [target.id]
+    synced = [(call.kwargs["entity"], call.kwargs["entity_id"]) for call in sync.await_args_list]
+    assert ("document", doc.id) in synced
+
+
+@pytest.mark.asyncio
 async def test_confirm_keeps_a_trip_that_still_has_documents(
     db_session: AsyncSession, authenticated_client_factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:

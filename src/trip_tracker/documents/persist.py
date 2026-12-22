@@ -17,10 +17,44 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from trip_tracker.config import WorkerSettings
 from trip_tracker.documents.helpers import is_pdf, sha256_hex
 from trip_tracker.documents.storage import LocalFsStorage
-from trip_tracker.ingest.attachments import extract_attachments
+from trip_tracker.ingest.attachments import Attachment, extract_attachments
 from trip_tracker.models.document import Document
 
 _logger = logging.getLogger(__name__)
+
+
+async def upsert_document(
+    db: AsyncSession,
+    att: Attachment,
+    sha: str,
+    *,
+    raw_email_id: uuid.UUID,
+    owner_user_id: uuid.UUID,
+) -> tuple[uuid.UUID, bool]:
+    """Insert the PDF's row, or point the owner's existing one at this email.
+
+    Returns the row's id and whether it's new. The caller writes the file.
+    """
+    stmt = (
+        pg_insert(Document)
+        .values(
+            owner_user_id=owner_user_id,
+            raw_email_id=raw_email_id,
+            filename=att.filename,
+            mime_type="application/pdf",
+            size_bytes=len(att.payload),
+            sha256=sha,
+            storage_key=f"{sha[:2]}/{sha}",
+            extract_status="pending",
+        )
+        .on_conflict_do_update(
+            index_elements=["owner_user_id", "sha256"],
+            set_={"raw_email_id": raw_email_id, "updated_at": func.now()},
+        )
+        .returning(Document.id, (column("xmax") == 0).label("inserted"))
+    )
+    row = (await db.execute(stmt)).one()
+    return row.id, row.inserted
 
 
 async def persist_pdf_attachments(
@@ -57,27 +91,11 @@ async def persist_pdf_attachments(
             )
             continue
         sha = sha256_hex(att.payload)
-        stmt = (
-            pg_insert(Document)
-            .values(
-                owner_user_id=owner_user_id,
-                raw_email_id=raw_email_id,
-                filename=att.filename,
-                mime_type="application/pdf",
-                size_bytes=len(att.payload),
-                sha256=sha,
-                storage_key=f"{sha[:2]}/{sha}",
-                extract_status="pending",
-            )
-            .on_conflict_do_update(
-                index_elements=["owner_user_id", "sha256"],
-                set_={"raw_email_id": raw_email_id, "updated_at": func.now()},
-            )
-            .returning(Document.id, (column("xmax") == 0).label("inserted"))
+        doc_id, inserted = await upsert_document(
+            db, att, sha, raw_email_id=raw_email_id, owner_user_id=owner_user_id
         )
-        row = (await db.execute(stmt)).one()
-        if row.inserted:
+        if inserted:
             await storage.put(sha, att.payload)
-            new_ids.append(row.id)
+            new_ids.append(doc_id)
         # else: existing row — UPSERT just updated raw_email_id; no new file.
     return new_ids
