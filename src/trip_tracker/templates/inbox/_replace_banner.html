@@ -1,15 +1,15 @@
 {% for old, new in (replacements_by_raw or {}).get(raw.id, []) %}
   <div class="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-sm dark:border-amber-700 dark:bg-amber-900/30">
     <div>
-      Same booking and departure as
+      Same booking as
       <a class="underline"
-         href="/segments/{{ old.id }}">a segment you already have</a>. If the ticket was exchanged, replace the old one. Confirm keeps both.
+         href="/segments/{{ old.id }}">a segment you already have</a>. If it was exchanged or changed, replace the old one. Confirm keeps both.
     </div>
     <div class="text-xs text-zinc-500">
-      Existing: {{ old.provider or "—" }} · seats: {{ (old.details | describe_seats) or "unknown" }}
+      Existing: {{ old.provider or "—" }} · {{ old | describe_local_start }} · seats: {{ (old.details | describe_seats) or "unknown" }}
     </div>
     <div class="text-xs text-zinc-500">
-      This email: {{ new.provider or "—" }} · seats: {{ (new.details | describe_seats) or "unknown" }}
+      This email: {{ new.provider or "—" }} · {{ new | describe_local_start }} · seats: {{ (new.details | describe_seats) or "unknown" }}
     </div>
     <form method="post"
           action="/inbox/{{ raw.id }}/confirm?replace={{ old.id }}"
@@ -18,3 +18,13 @@
     </form>
   </div>
 {% endfor %}
+{% set replace_all = (replace_all_by_raw or {}).get(raw.id, []) %}
+{% if replace_all %}
+  <form method="post"
+        action="/inbox/{{ raw.id }}/confirm?replace={{ replace_all | join('&replace=') }}"
+        class="mt-2">
+    <button class="rounded border px-2 py-0.5 text-xs underline">
+      Confirm and replace all {{ replace_all | length }}
+    </button>
+  </form>
+{% endif %}

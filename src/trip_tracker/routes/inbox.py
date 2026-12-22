@@ -35,7 +35,7 @@ from trip_tracker.models.raw_email import RawEmail
 from trip_tracker.models.segment import Segment
 from trip_tracker.models.trip import Trip
 from trip_tracker.models.user import User
-from trip_tracker.parsers.dedup import describe_seats, find_replaceable
+from trip_tracker.parsers.dedup import describe_local_start, describe_seats, find_replaceable
 from trip_tracker.search.sync import enqueue_meili_sync
 from trip_tracker.templating import register_globals
 from trip_tracker.trips.consolidation import (
@@ -61,6 +61,7 @@ _TEMPLATES_DIR = Path(__file__).parent.parent / "templates"
 templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 register_globals(templates)
 templates.env.filters["describe_seats"] = describe_seats
+templates.env.filters["describe_local_start"] = describe_local_start
 
 
 def _user_owned_filter(user: User) -> sa.ColumnElement[bool]:
@@ -137,7 +138,13 @@ async def inbox_list(
     replacements_by_raw: dict[uuid.UUID, list[tuple[Segment, Segment]]] = {}
     for raw in review_rows:
         raw_segments = (
-            (await db.execute(select(Segment).where(Segment.raw_email_id == raw.id)))
+            (
+                await db.execute(
+                    select(Segment)
+                    .where(Segment.raw_email_id == raw.id)
+                    .order_by(Segment.start_at, Segment.id)
+                )
+            )
             .scalars()
             .all()
         )
@@ -165,6 +172,9 @@ async def inbox_list(
             "duplicate_rows": duplicate_rows,
             "consolidation_by_raw": consolidation_by_raw,
             "replacements_by_raw": replacements_by_raw,
+            "replace_all_by_raw": {
+                raw_id: _one_old_per_leg(pairs) for raw_id, pairs in replacements_by_raw.items()
+            },
         },
     )
 
@@ -261,16 +271,69 @@ def _incurred_on(details: dict[str, object], start_at: datetime) -> date:
     return start_at.date()
 
 
-async def _replace_segment(db: AsyncSession, raw_id: uuid.UUID, old_id: uuid.UUID) -> None:
-    """409 unless one of the email's segments still matches the old one."""
-    segments = (await db.execute(select(Segment).where(Segment.raw_email_id == raw_id))).scalars()
-    for new in segments.all():
-        for old in await find_replaceable(db, new):
-            if old.id == old_id:
-                old.status = "cancelled"
-                old.superseded_by = new.id
-                return
-    raise HTTPException(409, detail="That segment no longer matches this email")
+async def _replace_segments(
+    db: AsyncSession, raw_id: uuid.UUID, old_ids: list[uuid.UUID]
+) -> list[tuple[Segment, Segment]]:
+    """Cancel each old segment in favour of the email's segment that matches it.
+
+    409 if one no longer matches. Returns the (old, new) pairs.
+    """
+    segments = (
+        (
+            await db.execute(
+                select(Segment)
+                .where(Segment.raw_email_id == raw_id)
+                .order_by(Segment.start_at, Segment.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    # Matched before any is cancelled, which would change the other matches.
+    # An old one goes to a new segment that hasn't replaced another yet, so that
+    # two legs don't end up replaced by the same one.
+    offers = [(new, await find_replaceable(db, new)) for new in segments]
+    pairs: list[tuple[Segment, Segment]] = []
+    for old_id in dict.fromkeys(old_ids):
+        matches = [(old, new) for new, olds in offers for old in olds if old.id == old_id]
+        if not matches:
+            raise HTTPException(409, detail="That segment no longer matches this email")
+        used = {new.id for _, new in pairs}
+        pairs.append(next((m for m in matches if m[1].id not in used), matches[0]))
+    for old, new in pairs:
+        old.status = "cancelled"
+        old.superseded_by = new.id
+    return pairs
+
+
+def _one_old_per_leg(pairs: list[tuple[Segment, Segment]]) -> list[uuid.UUID]:
+    """The nearest old segment for each new one, to replace them all at once.
+
+    Empty unless there are at least two and none of the old ones is left over,
+    since the user then has to choose.
+    """
+    chosen: dict[uuid.UUID, uuid.UUID] = {}
+    for old, new in pairs:
+        if new.id not in chosen and old.id not in chosen.values():
+            chosen[new.id] = old.id
+    old_ids = {old.id for old, _ in pairs}
+    return list(chosen.values()) if len(chosen) > 1 and len(chosen) == len(old_ids) else []
+
+
+async def _trip_of_replaced(
+    db: AsyncSession, user: User, pairs: list[tuple[Segment, Segment]]
+) -> uuid.UUID | None:
+    """The old tickets' trip, if the new ones landed on another and it's the user's."""
+    trip_ids = {old.trip_id for old, _ in pairs}
+    if len(trip_ids) != 1 or all(old.trip_id == new.trip_id for old, new in pairs):
+        return None
+    return (
+        await db.execute(
+            select(Trip.id).where(
+                Trip.id.in_(trip_ids), Trip.created_by == user.id, Trip.merged_into_id.is_(None)
+            )
+        )
+    ).scalar_one_or_none()
 
 
 @router.post("/{raw_id}/confirm", response_model=None)
@@ -280,16 +343,18 @@ async def confirm(
     user: User = Depends(require_user),  # noqa: B008
     db: AsyncSession = Depends(get_session),  # noqa: B008
     target_trip: uuid.UUID | None = Query(default=None),  # noqa: B008
-    replace: uuid.UUID | None = Query(default=None),  # noqa: B008
+    replace: list[uuid.UUID] = Query(default=[]),  # noqa: B008
 ) -> Response:
     """Accept the email's segments, on `target_trip` if given.
 
-    `replace` is an older segment that one of them supersedes. It's cancelled
-    but kept, so its documents and expenses stay with it.
+    `replace` lists older segments that they supersede. Those are cancelled but
+    kept, so their documents and expenses stay with them. Without a
+    `target_trip`, the email's segments join the old ones' trip.
     """
     raw = await _load_owned(db, user, raw_id)
-    if replace is not None:
-        await _replace_segment(db, raw_id, replace)
+    replaced = await _replace_segments(db, raw_id, replace)
+    if target_trip is None:
+        target_trip = await _trip_of_replaced(db, user, replaced)
     raw.parse_status = "parsed"
 
     deleted_trip_ids: list[uuid.UUID] = []
@@ -429,10 +494,11 @@ async def confirm(
         finally:
             await redis.aclose()
 
+    replaced_ids = [old.id for old, _ in replaced]
     await db.commit()
 
-    if replace is not None:
-        await enqueue_meili_sync(request.app.state.settings, entity="segment", entity_id=replace)
+    for old_id in replaced_ids:
+        await enqueue_meili_sync(request.app.state.settings, entity="segment", entity_id=old_id)
 
     # Enqueue meili sync for the target, each moved document (its trip and
     # travelers changed) and each deleted old trip (worker removes from index
