@@ -38,7 +38,7 @@ from trip_tracker.models.trip_traveler import TripTraveler
 from trip_tracker.parsers.base import SegmentDraft
 from trip_tracker.parsers.budget import cost_cents_for_usage, record_usage
 from trip_tracker.parsers.cluster import cluster_for_user, derive_destination
-from trip_tracker.parsers.dedup import find_existing_segment
+from trip_tracker.parsers.dedup import check_draft
 from trip_tracker.parsers.dispatch import dispatch_parse
 from trip_tracker.parsers.llm import LLMClient
 from trip_tracker.search.client import MeiliClientProtocol, build_client
@@ -187,14 +187,18 @@ async def _parse_raw_email(
         # Phase 9 Track A: dedup gate. Partition drafts into matched (existing
         # segment found via strong/medium rules) and fresh. All-matched →
         # 'duplicate' + early return; partial → 'review' + persist fresh only.
+        # A possible exchange of a saved ticket is persisted too, and goes to
+        # 'review' so the user can replace the old one.
         matched: list[tuple[SegmentDraft, Segment]] = []
         fresh: list[SegmentDraft] = []
+        possible_replacement = False
         for d in outcome.result.segments:
-            existing = await find_existing_segment(db, owner.user_id, d)
-            if existing is not None:
-                matched.append((d, existing))
-            else:
-                fresh.append(d)
+            verdict = await check_draft(db, owner.user_id, d)
+            if verdict.kind == "duplicate" and verdict.existing is not None:
+                matched.append((d, verdict.existing))
+                continue
+            fresh.append(d)
+            possible_replacement |= verdict.kind == "replacement"
 
         if not fresh:
             # All drafts were duplicates — no segments to persist, no auto-Expense.
@@ -271,8 +275,8 @@ async def _parse_raw_email(
             db.add(seg)
             created_segments.append(seg)
 
-        if matched:
-            # Partial dedup → always review so the user sees the partial.
+        if matched or possible_replacement:
+            # Always review, so the user sees what was skipped or can replace.
             raw.parse_status = "review"
         elif outcome.result.confidence < settings.llm_confidence_floor:
             raw.parse_status = "review"

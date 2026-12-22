@@ -65,7 +65,11 @@ async def map_lifetime(
             select(Segment, Trip)
             .join(Trip, Trip.id == Segment.trip_id)
             .join(TripTraveler, TripTraveler.trip_id == Segment.trip_id)
-            .where(TripTraveler.user_id == user.id, Trip.merged_into_id.is_(None))
+            .where(
+                TripTraveler.user_id == user.id,
+                Trip.merged_into_id.is_(None),
+                Segment.status != "cancelled",
+            )
             .order_by(Trip.start_date, Segment.start_at)
         )
     ).all()
@@ -163,7 +167,9 @@ async def map_per_trip(
     segments = (
         (
             await db.execute(
-                select(Segment).where(Segment.trip_id == trip_id).order_by(Segment.start_at)
+                select(Segment)
+                .where(Segment.trip_id == trip_id, Segment.status != "cancelled")
+                .order_by(Segment.start_at)
             )
         )
         .scalars()

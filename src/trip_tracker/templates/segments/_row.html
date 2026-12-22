@@ -2,6 +2,9 @@
     class="py-3 flex items-baseline justify-between scroll-mt-20">
   <div>
     <span class="rounded bg-zinc-200 px-1.5 py-0.5 text-xs uppercase dark:bg-zinc-800">{{ s.type }}</span>
+    {% if s.status == "cancelled" %}
+      <span class="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs dark:border-amber-700 dark:bg-amber-900/30">{{ "Replaced" if s.superseded_by else "Cancelled" }}</span>
+    {% endif %}
     <span class="ml-2 font-medium">{{ s.provider or "—" }}</span>
     {% if s.confirmation_number %}<span class="ml-2 text-zinc-500">{{ s.confirmation_number }}</span>{% endif %}
     {% set award = (s.details or {}).get("award") %}

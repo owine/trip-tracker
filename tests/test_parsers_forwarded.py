@@ -76,7 +76,7 @@ See below.
 -----Original Message-----
 From: "Trainline" <noreply@thetrainline.com>
 Sent: Monday, November 4, 2025 10:30 AM
-To: Oliver Wine
+To: Alex Example
 Subject: Your booking confirmation
 
 Your TGV Inoui booking is confirmed.
@@ -153,9 +153,9 @@ OW
 > Begin forwarded message:
 >
 > From: Air France <admin@ticket-airfrance.com>
-> Subject: Dear Oliver Wine: Ticket and information for your trip
+> Subject: Dear Alex Example: Ticket and information for your trip
 > Date: April 9, 2026 at 2:58:01 PM CDT
-> To: ow@mroliverwine.com
+> To: alex@example.com
 >
 > Booking details follow...
 """

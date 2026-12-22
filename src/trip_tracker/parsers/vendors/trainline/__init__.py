@@ -18,17 +18,19 @@ from zoneinfo import ZoneInfo
 from trip_tracker.parsers._email_text import extract_text
 from trip_tracker.parsers.base import ParseResult, SegmentDraft, VendorParser
 
-# "SNCF Voyageurs TGV INOUI 8536" or "Eurostar 9114" — operator + train number.
+# "SNCF Voyageurs TGV INOUI 6607" or "Eurostar 9114" — operator + train number.
 _OPERATOR_TRAIN = re.compile(
     r"((?:SNCF\s+Voyageurs\s+)?(?:TGV\s+INOUI|TGV|Eurostar|Intercit[ée]s?))\s+(\d{3,5})",
     re.I,
 )
-# "Ticket PNR reference\n... 86FAEY" — letters+digits, 6 chars in samples.
+# "Ticket PNR reference\n... QX7RTW" — letters+digits, 6 chars in samples.
 _PNR = re.compile(r"\b([A-Z0-9]{6})\b")
-# "13:52 Bordeaux St-Jean" — time + station name. The U+2019 in the char
+# "09:15 Lyon Part-Dieu" — time + station name. The U+2019 in the char
 # class lets us match French station names rendered with typographic
 # punctuation (e.g. "Saint-Cyr-l'Ecole"); ASCII ' covers plain rendering.
 _DEP_LINE = re.compile(r"(\d{2}):(\d{2})\s+([A-Z][\w\s\-’']+?)(?=\s*(?:\n|$))")  # noqa: RUF001
+# "Carriage 4, seat 21, Aisle, Upstairs". Shows whether a ticket was exchanged.
+_SEAT = re.compile(r"Carriage\s+\w+,\s+seat\s+\w+", re.I)
 _DATE_LINE = re.compile(
     r"(?:Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday),\s+"
     r"(January|February|March|April|May|June|July|August|September|October|November|December)\s+"
@@ -58,6 +60,13 @@ class TrainlineParser(VendorParser):
         month = datetime.strptime(month_name[:3], "%b").month
         start_at = datetime(int(year_str), month, int(day_str), hh, mm, tzinfo=ZoneInfo("UTC"))
 
+        details: dict[str, object] = {
+            "operator": op_match.group(1).strip(),
+            "train_number": op_match.group(2),
+        }
+        if seats := _SEAT.findall(body):
+            details["seats"] = seats
+
         seg = SegmentDraft(
             type="train",
             confirmation_number=pnr_match.group(1) if pnr_match else None,
@@ -65,9 +74,6 @@ class TrainlineParser(VendorParser):
             start_at=start_at,
             start_tz="UTC",
             start_location={"name": dep_match.group(3).strip()},
-            details={
-                "operator": op_match.group(1).strip(),
-                "train_number": op_match.group(2),
-            },
+            details=details,
         )
         return ParseResult(segments=[seg], confidence=0.85, source="rules:trainline")

@@ -184,3 +184,17 @@ async def test_segments_filtered_by_traveler_ids(
         body = (await c.get(f"/ics/{plaintext}.ics")).text
     assert "Other Airline" not in body
     assert "AF007" in body
+
+
+@pytest.mark.asyncio
+async def test_cancelled_segments_are_left_out(
+    db_url: str, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    _, plaintext, _, seg = await _seed_user_with_token(db_session)
+    seg.status = "cancelled"
+    await db_session.commit()
+    async with _client(Settings()) as c:
+        r = await c.get(f"/ics/{plaintext}.ics")
+    assert r.status_code == 200
+    assert "BEGIN:VEVENT" not in r.text

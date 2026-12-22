@@ -50,9 +50,9 @@ def test_train_reservation_extracted() -> None:
     assert len(result.segments) == 1
     seg = result.segments[0]
     assert seg.type == "train"
-    assert seg.confirmation_number == "86FAEY"
-    assert (seg.start_location or {}).get("name") == "Bordeaux St-Jean"
-    assert (seg.end_location or {}).get("name") == "Paris Montparnasse"
+    assert seg.confirmation_number == "QX7RTW"
+    assert (seg.start_location or {}).get("name") == "Lyon Part-Dieu"
+    assert (seg.end_location or {}).get("name") == "Paris Gare de Lyon"
     # Empty strings in JSON-LD must collapse to None for downstream cleanliness.
     assert (seg.details or {}).get("train_name") is None
     assert (seg.details or {}).get("train_number") is None
@@ -189,7 +189,7 @@ def test_passengers_extracted_from_food_reservation() -> None:
     """underName as a list of Person → details.passengers as flat name list."""
     result = parse_jsonld(_msg("jsonld_food.eml"))
     seg = result.segments[0]
-    assert (seg.details or {}).get("passengers") == ["Oliver Wine", "Elise Wine"]
+    assert (seg.details or {}).get("passengers") == ["Alex Example", "Sam Example"]
 
 
 def test_geo_coordinates_extracted_from_train_stations() -> None:
@@ -198,11 +198,11 @@ def test_geo_coordinates_extracted_from_train_stations() -> None:
     sees one consistent shape."""
     result = parse_jsonld(_msg("jsonld_train.eml"))
     seg = result.segments[0]
-    assert (seg.start_location or {}).get("lat") == 44.8264
-    assert (seg.start_location or {}).get("lng") == -0.5563
+    assert (seg.start_location or {}).get("lat") == 45.7606
+    assert (seg.start_location or {}).get("lng") == 4.8594
     # arrival uses STRING coords in the fixture — must coerce to float too
-    assert (seg.end_location or {}).get("lat") == 48.8403
-    assert (seg.end_location or {}).get("lng") == 2.3209
+    assert (seg.end_location or {}).get("lat") == 48.8443
+    assert (seg.end_location or {}).get("lng") == 2.3735
 
 
 def test_provider_extracted_from_train_organization() -> None:
@@ -217,7 +217,7 @@ def test_booking_time_extracted_from_train() -> None:
     compute 'booked X days in advance' without re-parsing."""
     result = parse_jsonld(_msg("jsonld_train.eml"))
     seg = result.segments[0]
-    assert (seg.details or {}).get("booking_time", "").startswith("2026-04-15T10:23:00")
+    assert (seg.details or {}).get("booking_time", "").startswith("2026-04-20T08:00:00")
 
 
 def test_program_membership_extracted_from_flight() -> None:

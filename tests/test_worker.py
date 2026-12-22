@@ -979,6 +979,62 @@ async def test_parse_raw_email_mixed_drafts_persists_fresh_only(
 
 
 @pytest.mark.asyncio
+async def test_exchanged_ticket_is_saved_for_review_not_dropped(
+    db_url: str, db_session: AsyncSession
+) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from trip_tracker.models.segment import Segment
+    from trip_tracker.parsers.dispatch import ParseOutcome
+    from trip_tracker.worker import parse_raw_email
+
+    user = User(oidc_subject="ex", email="ex@x.com", display_name="EX")
+    db_session.add(user)
+    await db_session.flush()
+    db_session.add(ForwardingAlias(local_part="oliver", user_id=user.id))
+    raws = [
+        RawEmail(
+            to_address="oliver@trips.example.com",
+            from_address="traveler@example.com",
+            message_id=f"<exchange-{n}@test>",
+            mime_blob=_FIXTURE_MIME,
+            headers={},
+            parse_status="pending",
+        )
+        for n in (1, 2)
+    ]
+    db_session.add_all(raws)
+    await db_session.commit()
+
+    engine = create_async_engine(db_url)
+    for raw, seats in zip(raws, ("21 and 22", "35 and 38"), strict=True):
+        draft = SegmentDraft(
+            type="train",
+            start_at=datetime(2026, 9, 14, 8, 40, tzinfo=UTC),
+            start_tz="Europe/Paris",
+            start_location={"city": "Bordeaux"},
+            end_location={"city": "Paris"},
+            provider="SNCF",
+            confirmation_number="QX7RTW",
+            details={"seats": seats},
+        )
+        outcome = ParseOutcome(
+            result=ParseResult(segments=[draft], confidence=0.9, source="rules:test")
+        )
+        with patch("trip_tracker.worker.dispatch_parse", new=AsyncMock(return_value=outcome)):
+            await parse_raw_email(
+                {"settings": Settings(), "engine": engine}, raw_email_id=str(raw.id)
+            )
+        await db_session.refresh(raw)
+    await engine.dispose()
+
+    assert [raw.parse_status for raw in raws] == ["parsed", "review"]
+    segments = (await db_session.execute(select(Segment))).scalars().all()
+    assert {s.details["seats"] for s in segments} == {"21 and 22", "35 and 38"}
+    assert {s.status for s in segments} == {"confirmed"}, "replacing is the user's decision"
+
+
+@pytest.mark.asyncio
 async def test_parse_raw_email_all_fresh_unchanged_behavior(
     db_url: str, monkeypatch: pytest.MonkeyPatch, db_session: AsyncSession
 ) -> None:

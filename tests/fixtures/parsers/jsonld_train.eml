@@ -1,4 +1,4 @@
-Subject: Your tickets for Bordeaux St-Jean to Paris Montparnasse
+Subject: Your tickets for Lyon Part-Dieu to Paris Gare de Lyon
 From: auto-confirm@info.thetrainline.com
 To: oliver@trips.example.com
 Content-Type: text/html
@@ -8,26 +8,26 @@ Content-Type: text/html
 [{
   "@context": "https://schema.org",
   "@type": "TrainReservation",
-  "reservationNumber": "86FAEY",
-  "reservationId": "86FAEY , 06/07/2026 13:52",
+  "reservationNumber": "QX7RTW",
+  "reservationId": "QX7RTW , 06/14/2026 09:15",
   "reservationStatus": "https://schema.org/ReservationConfirmed",
-  "bookingTime": "2026-04-15T10:23:00+00:00",
+  "bookingTime": "2026-04-20T08:00:00+00:00",
   "reservationFor": {
     "@type": "TrainTrip",
     "provider": {"@type": "Organization", "name": "SNCF Voyageurs"},
     "departureStation": {
       "@type": "TrainStation",
-      "name": "Bordeaux St-Jean",
-      "geo": {"@type": "GeoCoordinates", "latitude": 44.8264, "longitude": -0.5563}
+      "name": "Lyon Part-Dieu",
+      "geo": {"@type": "GeoCoordinates", "latitude": 45.7606, "longitude": 4.8594}
     },
-    "departureTime": "2026-06-07T11:52:00+00:00",
+    "departureTime": "2026-06-14T07:15:00+00:00",
     "arrivalStation": {
       "@type": "TrainStation",
-      "name": "Paris Montparnasse",
-      "geo": {"@type": "GeoCoordinates", "latitude": "48.8403", "longitude": "2.3209"}
+      "name": "Paris Gare de Lyon",
+      "geo": {"@type": "GeoCoordinates", "latitude": "48.8443", "longitude": "2.3735"}
     },
-    "arrivalTime": "2026-06-07T14:04:00+00:00",
-    "underName": {"@type": "Person", "name": "Oliver Wine"},
+    "arrivalTime": "2026-06-14T09:27:00+00:00",
+    "underName": {"@type": "Person", "name": "Alex Example"},
     "trainName": "",
     "trainNumber": ""
   }

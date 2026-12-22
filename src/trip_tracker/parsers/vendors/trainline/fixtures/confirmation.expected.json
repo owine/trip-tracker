@@ -4,10 +4,10 @@
   "segments": [
     {
       "type": "train",
-      "confirmation_number": "86FAEY",
+      "confirmation_number": "QX7RTW",
       "provider": "Trainline",
-      "start_location": {"name": "Bordeaux St-Jean"},
-      "details": {"operator": "SNCF Voyageurs TGV INOUI", "train_number": "8536"}
+      "start_location": {"name": "Lyon Part-Dieu"},
+      "details": {"operator": "SNCF Voyageurs TGV INOUI", "train_number": "6607", "seats": ["Carriage 4, seat 21", "Carriage 4, seat 22"]}
     }
   ]
 }

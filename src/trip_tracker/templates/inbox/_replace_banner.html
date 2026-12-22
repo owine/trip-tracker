@@ -1,0 +1,20 @@
+{% for old, new in (replacements_by_raw or {}).get(raw.id, []) %}
+  <div class="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-sm dark:border-amber-700 dark:bg-amber-900/30">
+    <div>
+      Same booking and departure as
+      <a class="underline"
+         href="/segments/{{ old.id }}">a segment you already have</a>. If the ticket was exchanged, replace the old one. Confirm keeps both.
+    </div>
+    <div class="text-xs text-zinc-500">
+      Existing: {{ old.provider or "—" }} · seats: {{ (old.details | describe_seats) or "unknown" }}
+    </div>
+    <div class="text-xs text-zinc-500">
+      This email: {{ new.provider or "—" }} · seats: {{ (new.details | describe_seats) or "unknown" }}
+    </div>
+    <form method="post"
+          action="/inbox/{{ raw.id }}/confirm?replace={{ old.id }}"
+          class="mt-1">
+      <button class="rounded border px-2 py-0.5 text-xs underline">Confirm and replace the old one</button>
+    </form>
+  </div>
+{% endfor %}
