@@ -167,3 +167,39 @@ async def test_detail_renders_segment_time_in_local_tz(
     assert r.status_code == 200
     assert "2026-06-01 09:00 America/New_York" in r.text
     assert "13:00 America/New_York" not in r.text
+
+
+@pytest.mark.asyncio
+async def test_detail_labels_cancelled_and_replaced_segments(
+    db_session: AsyncSession, authenticated_client_factory
+) -> None:
+    user = await _user(db_session)
+    trip = await _trip(db_session, user)
+    new, old, cancelled = (
+        Segment(
+            trip_id=trip.id,
+            owner_user_id=user.id,
+            type="train",
+            status=status,
+            start_at=datetime(2026, 6, 1, 13, tzinfo=UTC),
+            start_tz="UTC",
+            parse_source="manual",
+            parse_confidence=1.0,
+        )
+        for status in ("confirmed", "cancelled", "cancelled")
+    )
+    db_session.add_all([new, old, cancelled])
+    await db_session.flush()
+    old.superseded_by = new.id
+    await db_session.commit()
+
+    async with authenticated_client_factory(user) as c:
+        r = await c.get(f"/trips/{trip.id}")
+
+    def row(seg: Segment) -> str:
+        return r.text.split(f'id="segment-{seg.id}"')[1].split("</li>")[0]
+
+    assert "Replaced" in row(old)
+    assert "Cancelled" in row(cancelled)
+    assert "Replaced" not in row(new)
+    assert "Cancelled" not in row(new)

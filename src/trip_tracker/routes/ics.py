@@ -46,6 +46,7 @@ async def ics_feed(
                 .where(
                     TripTraveler.user_id == user.id,
                     Trip.merged_into_id.is_(None),
+                    Segment.status != "cancelled",
                 )
                 .order_by(Segment.start_at)
             )
