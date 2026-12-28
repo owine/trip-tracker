@@ -106,11 +106,8 @@ ARG BUILD_DATE=
 ENV TRIP_TRACKER_GIT_SHA=$GIT_SHA
 ENV TRIP_TRACKER_BUILD_DATE=$BUILD_DATE
 
-# DL3025 targets CMD/ENTRYPOINT signal handling; a shell-form healthcheck
-# command is fine.
-# hadolint ignore=DL3025
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD python -c "import httpx; r = httpx.get('http://127.0.0.1:8000/healthz', timeout=3); raise SystemExit(0 if r.status_code == 200 else 1)"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+  CMD ["python", "-c", "import http.client as h; c = h.HTTPConnection('127.0.0.1', 8000, timeout=3); c.request('GET', '/healthz'); raise SystemExit(c.getresponse().status != 200)"]
 
 # Run migrations then serve. Wrapper script keeps Dockerfile readable.
 CMD ["sh", "-c", "alembic upgrade head && python -m trip_tracker"]
