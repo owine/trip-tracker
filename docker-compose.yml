@@ -76,6 +76,10 @@ services:
     image: ${TRIP_TRACKER_IMAGE:-ghcr.io/REPLACE_OWNER/trip-tracker:latest}
     restart: unless-stopped
     command: ["saq", "trip_tracker.worker.settings"]
+    # The image's HEALTHCHECK probes the web server on :8000, which the worker
+    # doesn't run, so the inherited check would always report unhealthy.
+    healthcheck:
+      disable: true
     depends_on:
       trip-tracker-db:
         condition: service_healthy
