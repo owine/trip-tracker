@@ -445,15 +445,15 @@ wheels = [
 
 [[package]]
 name = "cssbeautifier"
-version = "2.0.3"
+version = "2.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "editorconfig" },
     { name = "jsbeautifier" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8f/b2/ed2890f0862fea7b79bb5224e22b2393376fdcd8f4b4e24dbbf1e9256d23/cssbeautifier-2.0.3.tar.gz", hash = "sha256:2c2fd129342561029de86b1744efa231c9fafe26023dbc988a1deb0ca0f5c845", size = 25338, upload-time = "2026-06-30T15:41:12.917Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/43/12/d68b3ff67f52bcba2b55cc8ac681ffa4d092039f232cf74742b80d9140c0/cssbeautifier-2.1.0.tar.gz", hash = "sha256:35c239c67c1f82d3ff82803198ae895a1480fc026ad15aa902f794f0e514488b", size = 37931, upload-time = "2026-12-30T22:00:23.711Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b5/a5/36ebf05de5ae042cc10923f8d78189364076ed5c3f58f0dfe1e639d3ef10/cssbeautifier-2.0.3-py3-none-any.whl", hash = "sha256:14650d9c8a47adcb80a7697a866a3921fe0332ef74a92e1039d09086aa0c5001", size = 122645, upload-time = "2026-06-30T15:41:10.519Z" },
+    { url = "https://files.pythonhosted.org/packages/dd/35/3fe4ccb73a6fd997ceeccb2a3c7741be395a9c63600cc2c646fd4a49ad8d/cssbeautifier-2.1.0-py3-none-any.whl", hash = "sha256:6015d57c7a1870530daa5de26aa1af7d269a6366eeb715e4574232b1d0d3d104", size = 148071, upload-time = "2026-12-30T22:00:21.799Z" },
 ]
 
 [[package]]
@@ -969,14 +969,14 @@ wheels = [
 
 [[package]]
 name = "jsbeautifier"
-version = "2.0.3"
+version = "2.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "editorconfig" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2e/81/e0e11e305caa89831a0c8e555638d588c28b426d1105e734e113b00efd5d/jsbeautifier-2.0.3.tar.gz", hash = "sha256:9579d4e9dbaa00383f3efdff4c98c8140bb85ba319398e8b97cdaba27abd6ba3", size = 74659, upload-time = "2026-06-30T15:41:13.691Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bd/77/324f444e23c672ac5fd3853cebebc81a4f3c279085c774b6d0ed37a4d835/jsbeautifier-2.1.0.tar.gz", hash = "sha256:4efabe5c228f4c97f5ee6ca0a9c5699cc8bbf46e0858954621621ac43ac472ff", size = 86679, upload-time = "2026-12-30T22:00:24.264Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/51/0b/607e06204b207c29a86759c763624aabbdd16613844564536847d71ad461/jsbeautifier-2.0.3-py3-none-any.whl", hash = "sha256:f0190e279a2cdb827556ada63f41c9c63c11f8116ee06e264b24aa50311cbee3", size = 93877, upload-time = "2026-06-30T15:41:11.731Z" },
+    { url = "https://files.pythonhosted.org/packages/0f/01/b6cb3cc30044fa781d6f689e118c90f92b49ea2b3c2ededa68636c93060d/jsbeautifier-2.1.0-py3-none-any.whl", hash = "sha256:7233ce2950db803748da767bc96af9f41c22a85d88dabb79d1189e04557e1080", size = 105522, upload-time = "2026-12-30T22:00:22.666Z" },
 ]
 
 [[package]]
