@@ -35,6 +35,11 @@ jobs:
         with:
           dockerfile: Dockerfile
           failure-threshold: warning
+      - name: arbitre
+        uses: jdx/arbitre@5af0583c9b2d2fa84da88c0fa459e941abdee12b  # v3.2.0
+        with:
+          profile: correctness
+          args: --shellcheck=shellcheck
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           enable-cache: true
@@ -90,12 +95,12 @@ jobs:
           sudo sed -i 's/^#\?\s*create_main_cluster\s*=.*/create_main_cluster = false/' \
             /etc/postgresql-common/createcluster.conf
           sudo apt-get update -qq
-          if ! apt-cache policy "postgresql-$PG_MAJOR" | grep -q 'Candidate: [0-9]'; then
+          if ! grep -q 'Candidate: [0-9]' <<< "$(apt-cache policy "postgresql-$PG_MAJOR")"; then
             sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           fi
           sudo apt-get install -y -qq --no-install-recommends "postgresql-$PG_MAJOR"
           bindir="/usr/lib/postgresql/$PG_MAJOR/bin"
-          "$bindir/initdb" --version | grep -q "PostgreSQL) $PG_MAJOR\." \
+          grep -q "PostgreSQL) $PG_MAJOR\." <<< "$("$bindir/initdb" --version)" \
             || { echo "::error::$bindir/initdb is not PostgreSQL $PG_MAJOR"; exit 1; }
           echo "::notice::$("$bindir/pg_ctl" --version)"
           echo "$bindir" >> "$GITHUB_PATH"
