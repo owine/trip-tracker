@@ -41,6 +41,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy                           # strict; `files = ["src"]` — tests aren't typechecked
 uv run djlint src/trip_tracker/templates --check
 uv run pre-commit run --all-files
+uvx arbitre@3.2.0 --profile correctness
 bash scripts/build-tailwind.sh        # regenerate static/tailwind.css (committed artifact)
 ```
 
@@ -203,6 +204,14 @@ build with `push=false` and skip entirely for doc-only changes (paths-filter);
 pushes to main push both by digest, merge a multi-arch manifest, cosign-sign
 it, and Trivy-scan the published digest.
 GHCR package is **private** — pulls need auth.
+
+`lint` runs hadolint (Dockerfile) and arbitre (workflow correctness; security
+is zizmor's job, below) before the uv install, then ruff and djlint. Keep
+arbitre's `--shellcheck=shellcheck`: without it, a missing shellcheck skips
+the `run:` script checks and the step still passes. The local command above
+uses whichever shellcheck is on PATH, and a newer one than the runner's can
+report more. Renovate bumps the action and that command together, and tracks
+only the command's exact spelling.
 
 `.github/workflows/release.yml` (on `release: published`): strict `vX.Y.Z`
 tag, tagged commit must be on `main`, waits ≤45 min for that commit's `main`
