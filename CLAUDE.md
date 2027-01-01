@@ -179,6 +179,10 @@ handlers that must distinguish 410 from 404 — never use it on mutations).
   the hook version is always the `pyproject.toml` pin. Don't reintroduce mirror
   repos with their own `rev:` — that skew used to break CI after clean hook runs.
   Requires `uv sync` first.
+- **Pin remote pre-commit hooks to a commit SHA**, as
+  `rev: <sha>  # frozen: vX.Y.Z`; zizmor fails on a tag. Renovate updates the
+  SHA and comment together but can't convert a tag, so pin new hooks by hand.
+  For an annotated tag, use the commit it points to, not the tag object's SHA.
 - **Ruff targets `py313`; mypy has no `python_version`.** mypy infers it from
   the interpreter `uv run` provides, i.e. the exact `requires-python` pin, so
   Renovate's python-runtime bumps carry it along. Don't re-add it. Ruff's target
